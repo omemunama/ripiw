@@ -1,4 +1,4 @@
-import type { UnitDto } from "@ripiw/shared";
+import type { AnalyticsDto, AnalyticsRange, FeedbackDto, FeedbackStatus, UnitDto } from "@ripiw/shared";
 
 export type Me = { id: string; email: string; name: string | null };
 
@@ -30,4 +30,13 @@ export const api = {
     req<UnitDto>("PATCH", `/units/${id}`, v),
   uploadLogo: (id: string, blob: Blob) => req<UnitDto>("PUT", `/units/${id}/logo`, blob, { "content-type": blob.type }),
   deleteLogo: (id: string) => req<UnitDto>("DELETE", `/units/${id}/logo`),
+  listFeedback: (q: { unitId?: string; status?: FeedbackStatus }) => {
+    const p = new URLSearchParams();
+    if (q.unitId) p.set("unitId", q.unitId);
+    if (q.status) p.set("status", q.status);
+    return req<FeedbackDto[]>("GET", `/feedback?${p}`);
+  },
+  setFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/feedback/${id}`, { status }),
+  analytics: (range: AnalyticsRange, unitId?: string) =>
+    req<AnalyticsDto>("GET", `/analytics?range=${range}${unitId ? `&unitId=${unitId}` : ""}`),
 };

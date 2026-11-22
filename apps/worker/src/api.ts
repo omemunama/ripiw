@@ -3,6 +3,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arctic";
 import { createDb } from "@ripiw/db";
 import {
+  ANALYTICS_RANGES, FEEDBACK_STATUSES, feedbackStatusSchema,
   MAX_FREE_UNITS, MAX_LOGO_BYTES, detectImageType, normalizeWa, resolveGoogleReviewUrl,
   unitCreateSchema, unitUpdateSchema, type UnitDto,
 } from "@ripiw/shared";
@@ -10,6 +11,7 @@ import type { AppEnv } from "./env";
 import {
   createSession, destroySession, getSessionUser, requireUser, upsertDevUser, upsertGoogleUser,
 } from "./auth";
+import { analyticsForUser, listFeedbackForUser, updateFeedbackStatusForUser } from "./data/inbox";
 import {
   countFreeUnitsForUser, createUnitForUser, getUnitForUser, listUnitsForUser, slugExists,
   updateUnitForUser, type PublicUnit,
@@ -203,3 +205,35 @@ units.delete("/:id/logo", async (c) => {
 });
 
 api.route("/units", units);
+
+// ---------- Masukan & analitik ----------
+const inbox = new Hono<AppEnv>(); // GET/PATCH /api/feedback...
+const stats = new Hono<AppEnv>(); // GET /api/analytics
+inbox.use("*", requireUser(dbOf));
+stats.use("*", requireUser(dbOf));
+
+/** unitId opsional; bila ada, harus milik user (kalau tidak, hasil kosong karena filter userId). */
+inbox.get("/", async (c) => {
+  const status = c.req.query("status");
+  const rows = await listFeedbackForUser(dbOf(c), c.get("user").id, {
+    unitId: c.req.query("unitId") || undefined,
+    status: (FEEDBACK_STATUSES as readonly string[]).includes(status ?? "") ? (status as (typeof FEEDBACK_STATUSES)[number]) : undefined,
+  });
+  return c.json(rows);
+});
+
+inbox.patch("/:id", async (c) => {
+  const parsed = feedbackStatusSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const ok = await updateFeedbackStatusForUser(dbOf(c), c.get("user").id, c.req.param("id"), parsed.data.status);
+  return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+});
+
+stats.get("/", async (c) => {
+  const r = c.req.query("range") ?? "7d";
+  const range = (ANALYTICS_RANGES as readonly string[]).includes(r) ? (r as (typeof ANALYTICS_RANGES)[number]) : "7d";
+  return c.json(await analyticsForUser(dbOf(c), c.get("user").id, range, c.req.query("unitId") || undefined));
+});
+
+api.route("/feedback", inbox);
+api.route("/analytics", stats);

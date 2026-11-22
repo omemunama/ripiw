@@ -105,3 +105,42 @@ export function detectImageType(b: Uint8Array): "image/png" | "image/jpeg" | "im
   ) return "image/webp";
   return null;
 }
+
+// ---- Masukan & analitik ----
+export const FEEDBACK_STATUSES = ["baru", "diproses", "selesai"] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+export const feedbackStatusSchema = z.object({ status: z.enum(FEEDBACK_STATUSES) });
+
+/** Riwayat masukan paket Free dibatasi 7 hari (FR-10). */
+export const FREE_FEEDBACK_DAYS = 7;
+
+export type FeedbackDto = {
+  id: string;
+  unitId: string;
+  unitName: string;
+  category: string | null;
+  message: string;
+  customerName: string | null;
+  customerWa: string | null;
+  status: FeedbackStatus;
+  createdAt: number;
+};
+
+export const ANALYTICS_RANGES = ["7d", "30d", "all"] as const;
+export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+
+export type AnalyticsDto = {
+  range: AnalyticsRange;
+  totals: {
+    visits: number;
+    visitsNfc: number;
+    visitsQr: number;
+    visitsDirect: number;
+    reviewClicks: number;
+    feedbacks: number;
+    /** reviewClicks / visits, 0..1; null bila belum ada kunjungan */
+    ctr: number | null;
+  };
+  /** Satu entri per hari (WIB); untuk 7d/30d hari kosong diisi 0. */
+  series: { day: string; visits: number; reviewClicks: number; feedbacks: number }[];
+};

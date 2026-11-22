@@ -5,6 +5,8 @@ import { Login } from "./Login";
 import { UnitList } from "./UnitList";
 import { NewUnit } from "./NewUnit";
 import { UnitDetail } from "./UnitDetail";
+import { Inbox } from "./Inbox";
+import { Analytics } from "./Analytics";
 
 function useHash() {
   const [hash, setHash] = useState(location.hash.slice(1) || "/");
@@ -37,6 +39,7 @@ export function App() {
   const logout = async () => { await api.logout(); setMe(null); setUnits([]); go("/"); };
   const unitMatch = hash.match(/^\/unit\/([\w-]+)$/);
   const unit = unitMatch ? units.find((u) => u.id === unitMatch[1]) : undefined;
+  const tab = hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "units";
   const upsert = (u: UnitDto) => setUnits((prev) => [u, ...prev.filter((p) => p.id !== u.id)].sort((a, b) => b.createdAt - a.createdAt));
 
   return (
@@ -48,7 +51,16 @@ export function App() {
           <button className="ghost" onClick={logout}>Keluar</button>
         </div>
       </header>
-      {hash === "/new" ? (
+      <nav className="tabs">
+        <a href="#/" className={tab === "units" ? "on" : ""}>Unit</a>
+        <a href="#/feedback" className={tab === "feedback" ? "on" : ""}>Masukan</a>
+        <a href="#/analytics" className={tab === "analytics" ? "on" : ""}>Analitik</a>
+      </nav>
+      {hash === "/feedback" ? (
+        <Inbox units={units} />
+      ) : hash === "/analytics" ? (
+        <Analytics units={units} />
+      ) : hash === "/new" ? (
         <NewUnit onCreated={(u) => { upsert(u); go(`/unit/${u.id}`); }} />
       ) : unitMatch ? (
         unit ? <UnitDetail unit={unit} onChange={upsert} /> : <p className="mut">Unit tidak ditemukan. <a href="#/">Kembali</a></p>
