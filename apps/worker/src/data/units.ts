@@ -14,7 +14,7 @@ export type PublicUnit = Unit;
 const nowSec = () => Math.floor(Date.now() / 1000);
 
 export const toCardDto = (u: Unit): CardDto => ({
-  code: u.slug, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
+  code: u.slug, alias: u.alias, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
   waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
   active: u.active, activatedAt: u.activatedAt,
 });
@@ -23,6 +23,22 @@ export const toCardDto = (u: Unit): CardDto => ({
 /** Kartu menurut kode (status apa pun). Null bila tidak ada. */
 export async function getUnitBySlug(db: Db, slug: string): Promise<Unit | null> {
   return (await db.select().from(units).where(eq(units.slug, slug)).get()) ?? null;
+}
+
+/** Cari kartu dari kode ATAU nama login. Alias tidak boleh berbentuk kode, jadi tidak ambigu. */
+export async function getUnitByLogin(db: Db, ident: string): Promise<Unit | null> {
+  return (await db.select().from(units).where(or(eq(units.slug, ident), eq(units.alias, ident))).limit(1).get()) ?? null;
+}
+
+/** Nama login sudah dipakai kartu lain (sebagai alias) atau sama dengan kode kartu mana pun? */
+export async function aliasTaken(db: Db, alias: string, exceptId: string): Promise<boolean> {
+  const r = await db
+    .select({ id: units.id })
+    .from(units)
+    .where(and(or(eq(units.alias, alias), eq(units.slug, alias)), sql`${units.id} != ${exceptId}`))
+    .limit(1)
+    .get();
+  return !!r;
 }
 
 // ---- PIN ----
@@ -72,8 +88,15 @@ export async function applyPlace(
   ]);
 }
 
-export async function updateSettings(db: Db, unitId: string, v: { merchantName: string | null; waNumber: string | null }) {
+/** `alias`: undefined = tidak diubah, null = hapus. */
+export async function updateSettings(
+  db: Db, unitId: string, v: { merchantName: string | null; waNumber: string | null; alias?: string | null },
+) {
   await db.update(units).set({ ...v, updatedAt: nowSec() }).where(eq(units.id, unitId));
+}
+
+export async function setAlias(db: Db, unitId: string, alias: string | null) {
+  await db.update(units).set({ alias, updatedAt: nowSec() }).where(eq(units.id, unitId));
 }
 
 export async function setLogoKey(db: Db, unitId: string, logoKey: string | null) {
@@ -151,7 +174,7 @@ export async function listCardsAdmin(
   const where = and(
     opts.status ? eq(units.status, opts.status) : undefined,
     opts.batchId ? eq(units.batchId, opts.batchId) : undefined,
-    q ? or(like(units.slug, `%${q}%`), like(sql`lower(${units.name})`, `%${q}%`), like(sql`lower(${units.merchantName})`, `%${q}%`)) : undefined,
+    q ? or(like(units.slug, `%${q}%`), like(units.alias, `%${q}%`), like(sql`lower(${units.name})`, `%${q}%`), like(sql`lower(${units.merchantName})`, `%${q}%`)) : undefined,
   );
   const rows = await db
     .select({

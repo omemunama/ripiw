@@ -93,11 +93,30 @@ export const activationSchema = z.object({
   merchantName: z.string().trim().max(100).optional().default(""),
   waNumber: z.string().trim().max(20).optional().default(""),
 });
-export const loginSchema = z.object({ code: codeSchema, pin: pinSchema });
+export const ALIAS_MIN = 3;
+export const ALIAS_MAX = 32;
+/** Nama login: huruf kecil/angka/tanda hubung. Tidak boleh berbentuk kode kartu (6 karakter dari alfabet kode) agar login tidak ambigu. */
+export const aliasSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(ALIAS_MIN, `Minimal ${ALIAS_MIN} karakter`)
+  .max(ALIAS_MAX, `Maksimal ${ALIAS_MAX} karakter`)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Hanya huruf kecil, angka, dan tanda hubung (tidak di awal/akhir)")
+  .refine((a) => !RESERVED_SLUGS.has(a), "Nama ini tidak dapat digunakan")
+  .refine((a) => !new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`).test(a), "Nama tidak boleh berupa 6 karakter acak seperti kode kartu");
+
+/** Login: kode kartu ATAU nama login (alias). */
+export const loginSchema = z.object({
+  login: z.string().trim().toLowerCase().min(3, "Isi kode atau nama login").max(ALIAS_MAX).regex(/^[a-z0-9-]+$/, "Kode atau nama login tidak valid"),
+  pin: pinSchema,
+});
 export const changePlaceSchema = z.object({ mapsUrl: z.string().trim().min(5).max(2000), pin: pinSchema });
 export const cardSettingsSchema = z.object({
   merchantName: z.string().trim().max(100).optional().default(""),
   waNumber: z.string().trim().max(20).optional().default(""),
+  /** Kosong = hapus nama login. Tidak dikirim = tidak diubah. */
+  alias: z.string().trim().max(ALIAS_MAX).optional(),
 });
 export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
 export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
@@ -159,6 +178,7 @@ export function mapsHostKind(urlStr: string): "short" | "long" | null {
 /** Bentuk data kartu untuk merchant (tanpa rahasia). */
 export type CardDto = {
   code: string;
+  alias: string | null;
   status: "unclaimed" | "active";
   name: string | null;
   placeId: string | null;

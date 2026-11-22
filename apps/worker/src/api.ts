@@ -4,7 +4,7 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  changePlaceSchema, detectImageType, feedbackStatusSchema, loginSchema, normalizeWa, paidSchema,
+  aliasSchema, changePlaceSchema, detectImageType, feedbackStatusSchema, loginSchema, normalizeWa, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
@@ -13,8 +13,8 @@ import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } fro
 import { resolvePlace } from "./maps";
 import { analytics, listFeedback, updateFeedbackStatus } from "./data/inbox";
 import {
-  adminSummary, applyPlace, createBatch, currentPeriodStart, getUnitBySlug, listCardsAdmin, listPlaceHistory,
-  markPaid, regeneratePin, resetCard, setActive, setLogoKey, toCardDto, updateSettings, verifyPin,
+  adminSummary, aliasTaken, applyPlace, createBatch, currentPeriodStart, getUnitByLogin, getUnitBySlug, listCardsAdmin, listPlaceHistory,
+  markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, toCardDto, updateSettings, verifyPin,
 } from "./data/units";
 
 export const api = new Hono<AppEnv>();
@@ -126,6 +126,15 @@ const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 // ===================== Merchant: kode + PIN =====================
 const card = new Hono<AppEnv>();
 
+/** Normalisasi input nama login. "" -> null (hapus). Kembalikan pesan galat bila tidak valid/sudah dipakai. */
+async function normalizeAlias(db: ReturnType<typeof dbOf>, raw: string, unitId: string): Promise<{ value: string | null } | { error: string }> {
+  if (raw.trim() === "") return { value: null };
+  const parsed = aliasSchema.safeParse(raw);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Nama login tidak valid" };
+  if (await aliasTaken(db, parsed.data, unitId)) return { error: "Nama login sudah dipakai" };
+  return { value: parsed.data };
+}
+
 const lockMsg = (until: number) => {
   const mins = Math.max(1, Math.ceil((until - Math.floor(Date.now() / 1000)) / 60));
   return `Terlalu banyak percobaan. Coba lagi dalam ${mins} menit.`;
@@ -135,12 +144,12 @@ card.post("/login", async (c) => {
   const parsed = loginSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
   const db = dbOf(c);
-  const unit = await getUnitBySlug(db, parsed.data.code);
-  if (!unit) return c.json({ errors: { form: "Kode atau PIN salah" } }, 401);
+  const unit = await getUnitByLogin(db, parsed.data.login);
+  if (!unit) return c.json({ errors: { form: "Kode/nama login atau PIN salah" } }, 401);
   const check = await verifyPin(db, c.env, unit, parsed.data.pin);
   if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
   if (check.result === "nopin") return c.json({ errors: { form: "Kartu ini belum punya PIN. Hubungi admin." } }, 403);
-  if (check.result === "bad") return c.json({ errors: { form: `Kode atau PIN salah. Sisa percobaan: ${check.remaining}.` } }, 401);
+  if (check.result === "bad") return c.json({ errors: { form: `Kode/nama login atau PIN salah. Sisa percobaan: ${check.remaining}.` } }, 401);
   if (unit.status !== "active") return c.json({ errors: { form: "Kartu belum diaktivasi. Scan kartu untuk mengaktifkannya." } }, 409);
   setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
     httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
@@ -183,8 +192,19 @@ card.patch("/", async (c) => {
     if (!wa) return c.json({ errors: { waNumber: "Nomor WhatsApp tidak valid (contoh: 0812…)" } }, 400);
   }
   const db = dbOf(c);
-  await updateSettings(db, c.get("card").id, { merchantName: parsed.data.merchantName || null, waNumber: wa });
-  return c.json(toCardDto((await getUnitBySlug(db, c.get("card").slug))!));
+  const unit = c.get("card");
+  let alias: string | null | undefined;
+  if (parsed.data.alias !== undefined) {
+    const a = await normalizeAlias(db, parsed.data.alias, unit.id);
+    if ("error" in a) return c.json({ errors: { alias: a.error } }, 409);
+    alias = a.value;
+  }
+  try {
+    await updateSettings(db, unit.id, { merchantName: parsed.data.merchantName || null, waNumber: wa, ...(alias === undefined ? {} : { alias }) });
+  } catch {
+    return c.json({ errors: { alias: "Nama login sudah dipakai" } }, 409); // balapan dengan unique index
+  }
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
 });
 
 // Ganti tempat: wajib PIN lagi. Riwayat tempat lama tersimpan.
@@ -302,12 +322,21 @@ admin.post("/cards/:code/reset", async (c) => {
 });
 
 admin.patch("/cards/:code", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { active?: unknown } | null;
-  if (typeof body?.active !== "boolean") return c.json({ errors: { active: "Nilai tidak valid" } }, 400);
+  const body = (await c.req.json().catch(() => null)) as { active?: unknown; alias?: unknown } | null;
+  if (!body || (body.active === undefined && body.alias === undefined)) return c.json({ errors: { form: "Tidak ada perubahan" } }, 400);
   const db = dbOf(c);
   const unit = await getUnitBySlug(db, c.req.param("code"));
   if (!unit) return c.json({ error: "not_found" }, 404);
-  await setActive(db, unit.id, body.active);
+  if (body.active !== undefined) {
+    if (typeof body.active !== "boolean") return c.json({ errors: { active: "Nilai tidak valid" } }, 400);
+    await setActive(db, unit.id, body.active);
+  }
+  if (body.alias !== undefined) {
+    if (typeof body.alias !== "string") return c.json({ errors: { alias: "Nilai tidak valid" } }, 400);
+    const a = await normalizeAlias(db, body.alias, unit.id);
+    if ("error" in a) return c.json({ errors: { alias: a.error } }, 409);
+    try { await setAlias(db, unit.id, a.value); } catch { return c.json({ errors: { alias: "Nama login sudah dipakai" } }, 409); }
+  }
   return c.json({ ok: true });
 });
 

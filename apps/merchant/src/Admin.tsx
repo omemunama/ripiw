@@ -41,14 +41,14 @@ export function AdminCards() {
           <button key={v} className={status === v ? "chip on" : "chip"} onClick={() => setStatus(v)}>{l}</button>
         ))}
       </div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari kode, nama tempat, atau pemilik" style={{ marginBottom: 12 }} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari kode, nama login, tempat, atau pemilik" style={{ marginBottom: 12 }} />
       {error && <p className="err">{error}</p>}
       {data?.items.length === 0 && <div className="card"><b>Tidak ada kartu.</b><p className="mut">Buat batch di tab Batch.</p></div>}
       {data?.items.map((c) => (
         <a key={c.code} href={`#/admin/card/${c.code}`} className="card unit">
           <div className="grow">
             <b>{c.name ?? <span className="mut">Belum diaktivasi</span>}</b>
-            <div className="mut">{c.code}{c.merchantName ? ` · ${c.merchantName}` : ""}</div>
+            <div className="mut">{c.code}{c.alias ? ` · ${c.alias}` : ""}{c.merchantName ? ` · ${c.merchantName}` : ""}</div>
             {c.status === "active" && <div className="mut">{nf.format(c.visits)} kunjungan · {nf.format(c.reviewClicks)} klik ulasan · {nf.format(c.feedbacks)} masukan</div>}
           </div>
           {!c.active && <span className="badge off">Nonaktif</span>}
@@ -128,6 +128,7 @@ export function AdminCardDetail({ code }: { code: string }) {
   const [msg, setMsg] = useState("");
   const [months, setMonths] = useState(12);
   const [newPin, setNewPin] = useState("");
+  const [alias, setAlias] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try { setInfo(await api.adminCard(code)); } catch { setError("Kartu tidak ditemukan."); }
@@ -161,6 +162,7 @@ export function AdminCardDetail({ code }: { code: string }) {
         <table className="tbl kv">
           <tbody>
             <tr><td>Status</td><td>{c.status === "active" ? "Aktif" : "Belum diaktivasi"}{!c.active ? " (dinonaktifkan)" : ""}</td></tr>
+            <tr><td>Nama login</td><td>{c.alias ?? "-"}</td></tr>
             <tr><td>Pemilik</td><td>{c.merchantName ?? "-"}</td></tr>
             <tr><td>WhatsApp</td><td>{c.waNumber ?? "-"}</td></tr>
             <tr><td>Place ID</td><td style={{ wordBreak: "break-all" }}>{c.placeId ?? "-"}</td></tr>
@@ -187,6 +189,11 @@ export function AdminCardDetail({ code }: { code: string }) {
           {c.status === "active" && (
             <button className="danger" onClick={() => { if (confirm("Kembalikan kartu ke belum diaktivasi? Data historis tetap tersimpan.")) void act(() => api.adminReset(c.code), "Kartu direset."); }}>Reset aktivasi</button>
           )}
+        </div>
+        <label htmlFor="al2">Nama login</label>
+        <div className="row">
+          <input id="al2" className="grow" value={alias ?? c.alias ?? ""} onChange={(e) => setAlias(e.target.value)} placeholder="kosong = hapus" autoCapitalize="none" />
+          <button onClick={() => void act(async () => { await api.adminSetAlias(c.code, alias ?? c.alias ?? ""); setAlias(null); }, "Nama login disimpan.")}>Simpan</button>
         </div>
         {newPin && <p className="ok">PIN baru: <b style={{ fontSize: 18 }}>{newPin}</b> (hanya tampil sekali)</p>}
         {msg && <p className="ok">{msg}</p>}

@@ -35,12 +35,12 @@ export const api = {
   // --- sesi ---
   me: () => req<Me>("GET", "/me"), // sesi Google (admin)
   googleLogout: () => req<{ ok: true }>("POST", "/auth/logout"),
-  cardLogin: (code: string, pin: string) => req<CardDto>("POST", "/card/login", { code, pin }),
+  cardLogin: (login: string, pin: string) => req<CardDto>("POST", "/card/login", { login, pin }),
   cardLogout: () => req<{ ok: true }>("POST", "/card/logout"),
 
   // --- merchant (sesi kartu) ---
   card: () => req<CardFull>("GET", "/card"),
-  saveSettings: (v: { merchantName: string; waNumber: string }) => req<CardDto>("PATCH", "/card", v),
+  saveSettings: (v: { merchantName: string; waNumber: string; alias?: string }) => req<CardDto>("PATCH", "/card", v),
   changePlace: (mapsUrl: string, pin: string) => req<CardDto>("POST", "/card/place", { mapsUrl, pin }),
   uploadLogo: (blob: Blob) => req<CardDto>("PUT", "/card/logo", blob, { "content-type": blob.type }),
   deleteLogo: () => req<CardDto>("DELETE", "/card/logo"),
@@ -59,6 +59,7 @@ export const api = {
   adminPaid: (code: string, months: number) => req<{ proUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
   adminNewPin: (code: string) => req<{ pin: string }>("POST", `/admin/cards/${code}/pin`),
   adminReset: (code: string) => req<{ ok: true }>("POST", `/admin/cards/${code}/reset`),
+  adminSetAlias: (code: string, alias: string) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { alias }),
   adminSetActive: (code: string, active: boolean) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { active }),
   adminFeedback: (code: string | undefined, status: FeedbackStatus | "") =>
     req<FeedbackDto[]>("GET", `/admin/feedback${qs({ code, status: status || undefined })}`),

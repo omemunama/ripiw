@@ -8,6 +8,7 @@ export function CardHome({ card, onChange }: { card: CardFull; onChange: () => P
   const [settings, setSettings] = useState({
     merchantName: card.merchantName ?? "",
     waNumber: card.waNumber ? "0" + card.waNumber.replace(/^62/, "") : "",
+    alias: card.alias ?? "",
   });
   const [place, setPlace] = useState({ mapsUrl: "", pin: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -45,6 +46,10 @@ export function CardHome({ card, onChange }: { card: CardFull; onChange: () => P
         <h2>Pengaturan</h2>
         <label htmlFor="mn">Nama pemilik</label>
         <input id="mn" value={settings.merchantName} onChange={(e) => setSettings({ ...settings, merchantName: e.target.value })} maxLength={100} />
+        <label htmlFor="al">Nama login</label>
+        <input id="al" value={settings.alias} onChange={(e) => setSettings({ ...settings, alias: e.target.value })} maxLength={32} autoCapitalize="none" placeholder="mis. candy-kosmetik" />
+        <p className="mut" style={{ margin: "4px 0 0" }}>Pengganti kode saat masuk (kode {card.code} tetap bisa dipakai). Huruf kecil, angka, tanda hubung.</p>
+        {errors.alias && <p className="err">{errors.alias}</p>}
         <label htmlFor="wa">WhatsApp penerima keluhan</label>
         <input id="wa" type="tel" value={settings.waNumber} onChange={(e) => setSettings({ ...settings, waNumber: e.target.value })} placeholder="0812…" />
         {errors.waNumber && <p className="err">{errors.waNumber}</p>}

@@ -65,3 +65,29 @@ describe("kode dan PIN", () => {
   });
   it("PIN 6 angka", () => expect(generatePin(rand)).toMatch(/^[0-9]{6}$/));
 });
+
+import { aliasSchema, loginSchema } from "./index";
+describe("alias login", () => {
+  it("menerima nama yang rapi", () => expect(aliasSchema.safeParse("Candy-Kosmetik").success).toBe(true));
+  it("huruf besar dinormalisasi", () => expect(aliasSchema.parse(" Candy ")).toBe("candy"));
+  it("menolak terlalu pendek/panjang", () => {
+    expect(aliasSchema.safeParse("ab").success).toBe(false);
+    expect(aliasSchema.safeParse("a".repeat(33)).success).toBe(false);
+  });
+  it("menolak karakter tidak valid dan strip di tepi", () => {
+    expect(aliasSchema.safeParse("toko kosmetik").success).toBe(false);
+    expect(aliasSchema.safeParse("-candy").success).toBe(false);
+    expect(aliasSchema.safeParse("candy-").success).toBe(false);
+    expect(aliasSchema.safeParse("candy--x").success).toBe(false);
+  });
+  it("menolak kata terlarang dan bentuk kode kartu", () => {
+    expect(aliasSchema.safeParse("admin").success).toBe(false);
+    expect(aliasSchema.safeParse("k7x9q2").success).toBe(false);
+    expect(aliasSchema.safeParse("k7x9q2a").success).toBe(true);
+  });
+  it("login menerima kode atau alias", () => {
+    expect(loginSchema.safeParse({ login: "K7X9Q2", pin: "123456" }).success).toBe(true);
+    expect(loginSchema.safeParse({ login: "candy-kosmetik", pin: "123456" }).success).toBe(true);
+    expect(loginSchema.safeParse({ login: "candy kosmetik", pin: "123456" }).success).toBe(false);
+  });
+});

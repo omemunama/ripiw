@@ -56,7 +56,7 @@ export function App() {
       <div className="wrap">
         <header className="bar">
           <h1>ripiw.id</h1>
-          <div className="row"><span className="mut">{card.code}</span><button className="ghost" onClick={logout}>Keluar</button></div>
+          <div className="row"><span className="mut">{card.alias ?? card.code}</span><button className="ghost" onClick={logout}>Keluar</button></div>
         </header>
         <nav className="tabs">
           <a href="#/" className={tab === "home" ? "on" : ""}>Beranda</a>

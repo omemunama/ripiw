@@ -15,6 +15,13 @@
       "when": 1795326486267,
       "tag": "0001_mixed_tana_nile",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795329408871,
+      "tag": "0002_brown_nextwave",
+      "breakpoints": true
     }
   ]
 }

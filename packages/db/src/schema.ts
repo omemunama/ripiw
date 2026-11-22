@@ -27,6 +27,7 @@ export const units = sqliteTable(
   {
     id: text("id").primaryKey(),
     slug: text("slug").notNull().unique(),
+    alias: text("alias").unique(), // nama login pilihan merchant (pengganti kode saat login); NULL = tidak ada
     pinHash: text("pin_hash").notNull().default(""), // kosong = belum ada PIN (admin harus membuat ulang)
     status: text("status", { enum: ["unclaimed", "active"] }).notNull().default("unclaimed"),
     name: text("name"), // nama tempat (dari Google Maps)
