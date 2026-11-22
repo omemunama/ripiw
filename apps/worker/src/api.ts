@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arctic";
 import { createDb } from "@ripiw/db";
@@ -18,6 +18,10 @@ import {
 } from "./data/units";
 
 export const api = new Hono<AppEnv>();
+
+/** Halaman utama dasbor setelah login: root di APP_HOST, selain itu APP_BASE_PATH. */
+const appHome = (c: Context<AppEnv>) =>
+  new URL(c.req.url).hostname === c.env.APP_HOST ? "/" : (c.env.APP_BASE_PATH ?? "/");
 
 const dbOf = (c: { env: AppEnv["Bindings"] }) => createDb(c.env.DB);
 
@@ -69,20 +73,20 @@ api.get("/auth/google/callback", async (c) => {
   const verifier = getCookie(c, "oauth_verifier");
   deleteCookie(c, "oauth_state", { path: "/" });
   deleteCookie(c, "oauth_verifier", { path: "/" });
-  if (!state || !code || !savedState || !verifier || state !== savedState) return c.redirect("/?error=oauth");
+  if (!state || !code || !savedState || !verifier || state !== savedState) return c.redirect(`${appHome(c)}?error=oauth`);
 
   try {
     const tokens = await google.validateAuthorizationCode(code, verifier);
     const claims = decodeIdToken(tokens.idToken()) as {
       sub: string; email?: string; email_verified?: boolean; name?: string;
     };
-    if (!claims.email || claims.email_verified === false) return c.redirect("/?error=email");
+    if (!claims.email || claims.email_verified === false) return c.redirect(`${appHome(c)}?error=email`);
     const db = dbOf(c);
     const user = await upsertGoogleUser(db, { sub: claims.sub, email: claims.email, name: claims.name });
     await createSession(c, db, user.id);
-    return c.redirect("/");
+    return c.redirect(appHome(c));
   } catch {
-    return c.redirect("/?error=oauth");
+    return c.redirect(`${appHome(c)}?error=oauth`);
   }
 });
 
@@ -92,7 +96,7 @@ api.get("/auth/dev-login", async (c) => {
   const db = dbOf(c);
   const user = await upsertDevUser(db, c.req.query("email") ?? "dev@example.test");
   await createSession(c, db, user.id);
-  return c.redirect("/");
+  return c.redirect(appHome(c));
 });
 
 api.post("/auth/logout", async (c) => {

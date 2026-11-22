@@ -6,3 +6,5 @@ DEV_LOGIN=1
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5173/api/auth/google/callback
+# Lokal: dasbor jalan di root lewat Vite (:5173)
+APP_BASE_PATH=/

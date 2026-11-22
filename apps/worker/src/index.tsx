@@ -11,11 +11,18 @@ import { FeedbackDone, FeedbackForm } from "./pages/feedback";
 
 const app = new Hono<AppEnv>();
 
-// Host merchant (app.ripiw.id) -> PWA static assets. API tetap lewat Worker.
+// Dasbor merchant (PWA): di host APP_HOST disajikan di root; di host lain (mis. workers.dev
+// sebelum punya domain) disajikan di jalur /app/. API tetap lewat Worker.
 app.use("*", async (c, next) => {
-  const host = new URL(c.req.url).hostname;
-  const path = new URL(c.req.url).pathname;
-  if (host === c.env.APP_HOST && !path.startsWith("/api/")) return c.env.ASSETS.fetch(c.req.raw);
+  const url = new URL(c.req.url);
+  const path = url.pathname;
+  if (path.startsWith("/api/")) return next();
+  if (url.hostname === c.env.APP_HOST) return c.env.ASSETS.fetch(c.req.raw);
+  if (path === "/app") return c.redirect("/app/", 301);
+  if (path.startsWith("/app/")) {
+    url.pathname = path.slice("/app".length) || "/";
+    return c.env.ASSETS.fetch(new Request(url, c.req.raw));
+  }
   await next();
 });
 

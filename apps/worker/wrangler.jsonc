@@ -18,14 +18,18 @@
     {
       "binding": "DB",
       "database_name": "ripiw-db",
-      // Ganti dengan ID asli setelah `wrangler d1 create ripiw-db`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "afb985fc-660b-4c7f-a297-8ecb140267c5",
       "migrations_dir": "../../packages/db/migrations"
     }
   ],
 
   "r2_buckets": [{ "binding": "LOGOS", "bucket_name": "ripiw-logos" }],
 
-  "vars": { "APP_HOST": "app.ripiw.id" }
-  // Rahasia (jangan dicommit): `wrangler secret put IP_SALT`; lokal lewat .dev.vars
+  "vars": {
+    "APP_HOST": "app.ripiw.id",
+    "APP_BASE_PATH": "/app/",
+    // Tanpa domain: alamat workers.dev. Setelah punya domain: https://app.ripiw.id/api/auth/google/callback
+    "GOOGLE_REDIRECT_URI": "https://ripiw.kodepagi.workers.dev/api/auth/google/callback"
+  }
+  // Rahasia (jangan dicommit): IP_SALT, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET via `wrangler secret put`; lokal lewat .dev.vars
 }

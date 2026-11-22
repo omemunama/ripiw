@@ -1,7 +1,11 @@
 import QRCode from "qrcode";
 
-/** Origin publik halaman pelanggan (yang ditulis ke kartu NFC dan QR). */
-export const PUBLIC_ORIGIN: string = import.meta.env.VITE_PUBLIC_ORIGIN ?? "https://ripiw.id";
+/**
+ * Origin publik halaman pelanggan (yang ditulis ke kartu NFC dan QR).
+ * Tanpa domain: otomatis origin saat ini (workers.dev). Setelah punya domain, build dengan
+ * VITE_PUBLIC_ORIGIN=https://ripiw.id agar QR/NFC tidak memakai host dasbor (app.ripiw.id).
+ */
+export const PUBLIC_ORIGIN: string = import.meta.env.VITE_PUBLIC_ORIGIN ?? location.origin;
 
 // ---- Logo: resize persegi 256x256 di klien (hemat CPU Worker, sekaligus membuang EXIF) ----
 const LOGO_INPUT_TYPES = ["image/png", "image/jpeg", "image/webp"];

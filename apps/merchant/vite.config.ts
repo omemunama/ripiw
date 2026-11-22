@@ -2,7 +2,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+// Build untuk workers.dev memakai VITE_BASE=/app/ (lihat script build:app). Default "/" (lokal & app.ripiw.id).
+const base = process.env.VITE_BASE ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -12,7 +16,8 @@ export default defineConfig({
         short_name: "ripiw",
         description: "Kelola kartu ulasan NFC & QR toko Anda",
         lang: "id",
-        start_url: "/",
+        start_url: base,
+        scope: base,
         display: "standalone",
         background_color: "#ffffff",
         theme_color: "#0f766e",

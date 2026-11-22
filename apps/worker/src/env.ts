@@ -2,7 +2,10 @@ export type Bindings = {
   DB: D1Database;
   ASSETS: Fetcher;
   LOGOS: R2Bucket;
+  /** Host khusus dasbor (mis. app.ripiw.id). Di host ini PWA disajikan di root. */
   APP_HOST: string;
+  /** Jalur dasbor di host lain (mis. workers.dev): "/app/". Lokal: "/". */
+  APP_BASE_PATH?: string;
   IP_SALT?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

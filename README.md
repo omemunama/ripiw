@@ -28,4 +28,16 @@ Salin `apps/worker/.dev.vars.example` ke `.dev.vars` untuk rahasia lokal.
 - Fungsi data milik merchant di `apps/worker/src/data` **wajib** memfilter `userId` (pengganti RLS).
 - `DEV_LOGIN` tidak boleh diset di produksi.
 - Slug maks 32 karakter agar URL NFC muat di NTAG213.
-- Untuk produksi: `wrangler d1 create ripiw-db` (isi `database_id`), `wrangler r2 bucket create ripiw-logos`, `wrangler secret put IP_SALT`.
+
+## Deploy (Cloudflare)
+Sudah dibuat di akun: D1 `ripiw-db`, R2 `ripiw-logos`, Worker `ripiw` → https://ripiw.kodepagi.workers.dev (dasbor di `/app/`).
+```bash
+pnpm run deploy        # build PWA (base /app/) lalu wrangler deploy. Pakai `run`: `pnpm deploy` adalah perintah bawaan pnpm.
+pnpm --filter @ripiw/worker db:migrate:remote   # setelah ada migrasi baru
+```
+Rahasia (sekali saja, jalankan sendiri di terminal): `wrangler secret put IP_SALT | GOOGLE_CLIENT_ID | GOOGLE_CLIENT_SECRET`.
+
+### Saat nanti punya domain
+1. Pasang custom domain `ripiw.id` dan `app.ripiw.id` ke Worker; set `GOOGLE_REDIRECT_URI` ke `https://app.ripiw.id/api/auth/google/callback` (+ tambahkan di Google Cloud Console).
+2. Build PWA dengan `VITE_PUBLIC_ORIGIN=https://ripiw.id` agar QR/NFC memakai domain publik.
+3. Ganti QR dan tulis ulang kartu NFC (URL lama di `workers.dev` tidak ikut pindah).
