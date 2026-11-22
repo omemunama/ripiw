@@ -1,6 +1,10 @@
-import type { AnalyticsDto, AnalyticsRange, FeedbackDto, FeedbackStatus, UnitDto } from "@ripiw/shared";
+import type { AdminCardDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDto, FeedbackStatus } from "@ripiw/shared";
 
-export type Me = { id: string; email: string; name: string | null };
+export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
+export type PlaceHistory = { placeName: string | null; startedAt: number; endedAt: number | null };
+export type CardFull = CardDto & { places: PlaceHistory[] };
+export type Period = "current" | "all";
+export type Batch = { batchId: string; cards: { code: string; pin: string }[] };
 
 export class ApiError extends Error {
   constructor(public status: number, public errors: Record<string, string>) {
@@ -20,23 +24,44 @@ async function req<T>(method: string, path: string, body?: BodyInit | object, he
   return data as T;
 }
 
+const qs = (o: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
 export const api = {
-  me: () => req<Me>("GET", "/me"),
-  logout: () => req<{ ok: true }>("POST", "/auth/logout"),
-  listUnits: () => req<UnitDto[]>("GET", "/units"),
-  createUnit: (v: { name: string; slug: string; googleReview: string; waNumber: string }) =>
-    req<UnitDto>("POST", "/units", v),
-  updateUnit: (id: string, v: { name: string; googleReview: string; waNumber: string; active?: boolean }) =>
-    req<UnitDto>("PATCH", `/units/${id}`, v),
-  uploadLogo: (id: string, blob: Blob) => req<UnitDto>("PUT", `/units/${id}/logo`, blob, { "content-type": blob.type }),
-  deleteLogo: (id: string) => req<UnitDto>("DELETE", `/units/${id}/logo`),
-  listFeedback: (q: { unitId?: string; status?: FeedbackStatus }) => {
-    const p = new URLSearchParams();
-    if (q.unitId) p.set("unitId", q.unitId);
-    if (q.status) p.set("status", q.status);
-    return req<FeedbackDto[]>("GET", `/feedback?${p}`);
-  },
-  setFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/feedback/${id}`, { status }),
-  analytics: (range: AnalyticsRange, unitId?: string) =>
-    req<AnalyticsDto>("GET", `/analytics?range=${range}${unitId ? `&unitId=${unitId}` : ""}`),
+  // --- sesi ---
+  me: () => req<Me>("GET", "/me"), // sesi Google (admin)
+  googleLogout: () => req<{ ok: true }>("POST", "/auth/logout"),
+  cardLogin: (code: string, pin: string) => req<CardDto>("POST", "/card/login", { code, pin }),
+  cardLogout: () => req<{ ok: true }>("POST", "/card/logout"),
+
+  // --- merchant (sesi kartu) ---
+  card: () => req<CardFull>("GET", "/card"),
+  saveSettings: (v: { merchantName: string; waNumber: string }) => req<CardDto>("PATCH", "/card", v),
+  changePlace: (mapsUrl: string, pin: string) => req<CardDto>("POST", "/card/place", { mapsUrl, pin }),
+  uploadLogo: (blob: Blob) => req<CardDto>("PUT", "/card/logo", blob, { "content-type": blob.type }),
+  deleteLogo: () => req<CardDto>("DELETE", "/card/logo"),
+  cardFeedback: (status: FeedbackStatus | "", period: Period) =>
+    req<FeedbackDto[]>("GET", `/card/feedback${qs({ status: status || undefined, period })}`),
+  setCardFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/card/feedback/${id}`, { status }),
+  cardAnalytics: (range: AnalyticsRange, period: Period) =>
+    req<AnalyticsDto>("GET", `/card/analytics${qs({ range, period })}`),
+
+  // --- admin (sesi Google + ADMIN_EMAILS) ---
+  adminSummary: () => req<{ total: number; unclaimed: number; active: number; pro: number }>("GET", "/admin/summary"),
+  adminCards: (q: { status?: string; q?: string; batch?: string; offset?: number }) =>
+    req<{ total: number; items: AdminCardDto[] }>("GET", `/admin/cards${qs({ status: q.status, q: q.q, batch: q.batch, offset: q.offset ? String(q.offset) : undefined })}`),
+  adminCard: (code: string) => req<{ card: AdminCardDto; places: { placeName: string | null; startedAt: number; endedAt: number | null }[] }>("GET", `/admin/cards/${code}`),
+  adminBatch: (count: number) => req<Batch>("POST", "/admin/batches", { count }),
+  adminPaid: (code: string, months: number) => req<{ proUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
+  adminNewPin: (code: string) => req<{ pin: string }>("POST", `/admin/cards/${code}/pin`),
+  adminReset: (code: string) => req<{ ok: true }>("POST", `/admin/cards/${code}/reset`),
+  adminSetActive: (code: string, active: boolean) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { active }),
+  adminFeedback: (code: string | undefined, status: FeedbackStatus | "") =>
+    req<FeedbackDto[]>("GET", `/admin/feedback${qs({ code, status: status || undefined })}`),
+  adminSetFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/admin/feedback/${id}`, { status }),
+  adminAnalytics: (range: AnalyticsRange, code?: string) => req<AnalyticsDto>("GET", `/admin/analytics${qs({ range, code })}`),
 };

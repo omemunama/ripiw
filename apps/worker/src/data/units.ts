@@ -1,68 +1,235 @@
-// Lapisan akses data. Aturan: fungsi yang dipakai merchant WAJIB menerima `userId`
-// dan memfilter dengannya (pengganti RLS). Fungsi publik hanya untuk halaman pelanggan.
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+// Lapisan akses data kartu. Aturan: akses merchant selalu lewat sesi kartu (unit ditentukan dari
+// cookie yang ditandatangani), akses admin lewat requireAdmin. Fungsi publik hanya untuk halaman pelanggan.
+import { and, count, desc, eq, getTableColumns, gt, like, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
-import type { Source } from "@ripiw/shared";
+import {
+  MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS, generateCode, generatePin, type AdminCardDto, type CardDto, type Source,
+} from "@ripiw/shared";
+import { hashPin, makeHmac, pepper, randomBytes, timingSafeEqual } from "../crypto";
+import type { Bindings, Unit } from "../env";
 
-const { units, events, dailyStats, feedback } = schema;
+const { units, events, dailyStats, feedback, cardPlaces } = schema;
+export type PublicUnit = Unit;
 
-export type PublicUnit = typeof units.$inferSelect;
+const nowSec = () => Math.floor(Date.now() / 1000);
 
-/** Unit publik untuk halaman pelanggan. Null jika tidak ada atau nonaktif. */
-export async function getActiveUnitBySlug(db: Db, slug: string): Promise<PublicUnit | null> {
-  const row = await db.select().from(units).where(and(eq(units.slug, slug), eq(units.active, true))).get();
-  return row ?? null;
+export const toCardDto = (u: Unit): CardDto => ({
+  code: u.slug, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
+  waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
+  active: u.active, activatedAt: u.activatedAt,
+});
+
+// ---- Publik ----
+/** Kartu menurut kode (status apa pun). Null bila tidak ada. */
+export async function getUnitBySlug(db: Db, slug: string): Promise<Unit | null> {
+  return (await db.select().from(units).where(eq(units.slug, slug)).get()) ?? null;
 }
 
-/** Pro yang sudah lewat masa aktif diperlakukan sebagai Free (kuota klik berlaku). */
-export const isPro = (u: PublicUnit, nowSec = Math.floor(Date.now() / 1000)) =>
-  u.plan === "pro" && (u.proUntil ?? 0) > nowSec;
+// ---- PIN ----
+export type PinCheck = "ok" | "bad" | "locked" | "nopin";
 
-// ---- Merchant-scoped ----
-export const listUnitsForUser = (db: Db, userId: string) =>
-  db.select().from(units).where(eq(units.userId, userId)).orderBy(desc(units.createdAt)).all();
+/** Cek PIN dengan penguncian: MAX_PIN_ATTEMPTS salah berturut-turut mengunci kartu PIN_LOCK_SECONDS. */
+export async function verifyPin(db: Db, env: Bindings, unit: Unit, pin: string): Promise<{ result: PinCheck; remaining?: number; lockedUntil?: number }> {
+  const now = nowSec();
+  if (unit.lockedUntil && unit.lockedUntil > now) return { result: "locked", lockedUntil: unit.lockedUntil };
+  if (!unit.pinHash) return { result: "nopin" };
+  const ok = timingSafeEqual(await hashPin(env, unit.slug, pin), unit.pinHash);
+  if (ok) {
+    if (unit.failedAttempts > 0 || unit.lockedUntil) {
+      await db.update(units).set({ failedAttempts: 0, lockedUntil: null }).where(eq(units.id, unit.id));
+    }
+    return { result: "ok" };
+  }
+  const failed = unit.failedAttempts + 1;
+  if (failed >= MAX_PIN_ATTEMPTS) {
+    const lockedUntil = now + PIN_LOCK_SECONDS;
+    await db.update(units).set({ failedAttempts: 0, lockedUntil }).where(eq(units.id, unit.id));
+    return { result: "locked", lockedUntil };
+  }
+  await db.update(units).set({ failedAttempts: failed }).where(eq(units.id, unit.id));
+  return { result: "bad", remaining: MAX_PIN_ATTEMPTS - failed };
+}
 
-export async function countFreeUnitsForUser(db: Db, userId: string) {
+// ---- Aktivasi & ganti tempat (riwayat dicatat, data lama tidak dihapus) ----
+type Place = { placeId: string | null; name: string | null; reviewUrl: string };
+
+export async function applyPlace(
+  db: Db, unit: Unit, place: Place,
+  extra: { merchantName?: string | null; waNumber?: string | null } = {},
+) {
+  const now = nowSec();
+  // Jangan memakai ulang nama tempat lama bila tempat baru tidak diketahui namanya.
+  const name = place.name ?? extra.merchantName ?? unit.merchantName ?? unit.slug;
+  await db.batch([
+    db.update(cardPlaces).set({ endedAt: now }).where(and(eq(cardPlaces.unitId, unit.id), sql`${cardPlaces.endedAt} is null`)),
+    db.insert(cardPlaces).values({ unitId: unit.id, placeId: place.placeId, placeName: name, reviewUrl: place.reviewUrl, startedAt: now }),
+    db.update(units).set({
+      status: "active", name, placeId: place.placeId, googleReviewUrl: place.reviewUrl,
+      activatedAt: unit.activatedAt ?? now, updatedAt: now,
+      ...(extra.merchantName ? { merchantName: extra.merchantName } : {}),
+      ...(extra.waNumber ? { waNumber: extra.waNumber } : {}),
+    }).where(eq(units.id, unit.id)),
+  ]);
+}
+
+export async function updateSettings(db: Db, unitId: string, v: { merchantName: string | null; waNumber: string | null }) {
+  await db.update(units).set({ ...v, updatedAt: nowSec() }).where(eq(units.id, unitId));
+}
+
+export async function setLogoKey(db: Db, unitId: string, logoKey: string | null) {
+  await db.update(units).set({ logoKey, updatedAt: nowSec() }).where(eq(units.id, unitId));
+}
+
+/** Awal periode tempat saat ini (epoch detik), atau null bila belum ada riwayat. */
+export async function currentPeriodStart(db: Db, unitId: string): Promise<number | null> {
   const r = await db
-    .select({ n: count() })
-    .from(units)
-    .where(and(eq(units.userId, userId), eq(units.plan, "free")))
+    .select({ s: cardPlaces.startedAt })
+    .from(cardPlaces)
+    .where(and(eq(cardPlaces.unitId, unitId), sql`${cardPlaces.endedAt} is null`))
+    .orderBy(desc(cardPlaces.startedAt))
     .get();
-  return r?.n ?? 0;
+  return r?.s ?? null;
 }
 
-export const slugExists = async (db: Db, slug: string) =>
-  !!(await db.select({ id: units.id }).from(units).where(eq(units.slug, slug)).get());
+export const listPlaceHistory = (db: Db, unitId: string) =>
+  db.select().from(cardPlaces).where(eq(cardPlaces.unitId, unitId)).orderBy(desc(cardPlaces.startedAt)).all();
 
-export async function createUnitForUser(
-  db: Db,
-  userId: string,
-  v: { slug: string; name: string; googleReviewUrl: string | null; waNumber: string | null },
-) {
-  const id = crypto.randomUUID();
-  await db.insert(units).values({ id, userId, ...v });
-  return (await getUnitForUser(db, userId, id))!;
+// ---- Admin ----
+/** Buat batch kartu: kode unik + PIN. PIN asli hanya dikembalikan di sini (tidak disimpan mentah). */
+export async function createBatch(db: Db, env: Bindings, countWanted: number) {
+  const hmac = await makeHmac(pepper(env));
+  const batchId = `b${Date.now().toString(36)}`;
+  const out: { code: string; pin: string }[] = [];
+  const seen = new Set<string>();
+  while (out.length < countWanted) {
+    const need = countWanted - out.length;
+    const candidates = new Set<string>();
+    while (candidates.size < need) {
+      const c = generateCode(randomBytes);
+      if (!seen.has(c)) candidates.add(c);
+    }
+    const list = [...candidates];
+    const taken = new Set<string>();
+    for (let i = 0; i < list.length; i += 50) {
+      const rows = await db.select({ slug: units.slug }).from(units).where(or(...list.slice(i, i + 50).map((c) => eq(units.slug, c))));
+      rows.forEach((r) => taken.add(r.slug));
+    }
+    for (const c of list) {
+      seen.add(c);
+      if (!taken.has(c)) out.push({ code: c, pin: generatePin(randomBytes) });
+    }
+  }
+  const rows = await Promise.all(
+    out.map(async ({ code, pin }) => ({
+      id: crypto.randomUUID(), slug: code, pinHash: await hmac(`pin:${code}:${pin}`), batchId,
+    })),
+  );
+  const stmts = [];
+  // D1 membatasi 100 parameter per query; tiap baris memakai ~10 parameter, jadi 8 baris per INSERT.
+  for (let i = 0; i < rows.length; i += 8) stmts.push(db.insert(units).values(rows.slice(i, i + 8)));
+  await db.batch(stmts as [(typeof stmts)[number], ...(typeof stmts)[number][]]);
+  return { batchId, cards: out };
 }
 
-export async function updateUnitForUser(
-  db: Db,
-  userId: string,
-  unitId: string,
-  v: Partial<{ name: string; googleReviewUrl: string | null; waNumber: string | null; active: boolean; logoKey: string | null }>,
-) {
-  await db
-    .update(units)
-    .set({ ...v, updatedAt: sql`(unixepoch())` })
-    .where(and(eq(units.id, unitId), eq(units.userId, userId)));
-  return getUnitForUser(db, userId, unitId);
+const statsSub = (db: Db) =>
+  db
+    .select({
+      unitId: dailyStats.unitId,
+      visits: sql<number>`sum(${dailyStats.visits})`.as("visits"),
+      reviewClicks: sql<number>`sum(${dailyStats.reviewClicks})`.as("review_clicks"),
+      feedbacks: sql<number>`sum(${dailyStats.feedbacks})`.as("feedbacks"),
+    })
+    .from(dailyStats)
+    .groupBy(dailyStats.unitId)
+    .as("s");
+
+export async function listCardsAdmin(
+  db: Db, opts: { status?: "unclaimed" | "active"; q?: string; batchId?: string; limit?: number; offset?: number },
+): Promise<{ total: number; items: AdminCardDto[] }> {
+  const s = statsSub(db);
+  const q = opts.q?.trim().toLowerCase();
+  const where = and(
+    opts.status ? eq(units.status, opts.status) : undefined,
+    opts.batchId ? eq(units.batchId, opts.batchId) : undefined,
+    q ? or(like(units.slug, `%${q}%`), like(sql`lower(${units.name})`, `%${q}%`), like(sql`lower(${units.merchantName})`, `%${q}%`)) : undefined,
+  );
+  const rows = await db
+    .select({
+      ...getTableColumns(units),
+      visits: sql<number>`coalesce(${s.visits}, 0)`,
+      reviewClicks: sql<number>`coalesce(${s.reviewClicks}, 0)`,
+      feedbacks: sql<number>`coalesce(${s.feedbacks}, 0)`,
+    })
+    .from(units)
+    .leftJoin(s, eq(s.unitId, units.id))
+    .where(where)
+    .orderBy(desc(units.createdAt), units.slug)
+    .limit(opts.limit ?? 100)
+    .offset(opts.offset ?? 0)
+    .all();
+  const t = await db.select({ n: count() }).from(units).where(where).get();
+  return {
+    total: t?.n ?? 0,
+    items: rows.map((r) => ({
+      ...toCardDto(r), createdAt: r.createdAt, batchId: r.batchId, hasPin: !!r.pinHash, lockedUntil: r.lockedUntil,
+      visits: r.visits, reviewClicks: r.reviewClicks, feedbacks: r.feedbacks,
+    })),
+  };
 }
 
-export const getUnitForUser = (db: Db, userId: string, unitId: string) =>
-  db.select().from(units).where(and(eq(units.id, unitId), eq(units.userId, userId))).get();
+export async function adminSummary(db: Db) {
+  const rows = await db
+    .select({ status: units.status, plan: units.plan, n: count() })
+    .from(units)
+    .groupBy(units.status, units.plan)
+    .all();
+  const sum = { total: 0, unclaimed: 0, active: 0, pro: 0 };
+  for (const r of rows) {
+    sum.total += r.n;
+    if (r.status === "unclaimed") sum.unclaimed += r.n; else sum.active += r.n;
+    if (r.plan === "pro") sum.pro += r.n;
+  }
+  return sum;
+}
 
-// ---- Analitik ----
+/** Tandai lunas: Pro selama `months` bulan, dihitung dari sekarang (atau dari sisa masa aktif bila perpanjangan). */
+export async function markPaid(db: Db, unit: Unit, months: number) {
+  const now = nowSec();
+  const base = unit.plan === "pro" && (unit.proUntil ?? 0) > now ? unit.proUntil! : now;
+  const d = new Date(base * 1000);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const proUntil = Math.floor(d.getTime() / 1000);
+  await db.update(units).set({ plan: "pro", proUntil, updatedAt: now }).where(eq(units.id, unit.id));
+  return proUntil;
+}
+
+export async function regeneratePin(db: Db, env: Bindings, unit: Unit) {
+  const pin = generatePin(randomBytes);
+  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, pin), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
+  return pin;
+}
+
+/** Kembalikan kartu ke "belum diaktivasi" (data historis tetap tersimpan). */
+export async function resetCard(db: Db, unit: Unit) {
+  const now = nowSec();
+  await db.batch([
+    db.update(cardPlaces).set({ endedAt: now }).where(and(eq(cardPlaces.unitId, unit.id), sql`${cardPlaces.endedAt} is null`)),
+    db.update(units).set({
+      status: "unclaimed", name: null, placeId: null, googleReviewUrl: null, merchantName: null, waNumber: null,
+      logoKey: null, activatedAt: null, updatedAt: now,
+    }).where(eq(units.id, unit.id)),
+  ]);
+}
+
+export async function setActive(db: Db, unitId: string, active: boolean) {
+  await db.update(units).set({ active, updatedAt: nowSec() }).where(eq(units.id, unitId));
+}
+
+export const getUnitById = async (db: Db, id: string) =>
+  (await db.select().from(units).where(eq(units.id, id)).get()) ?? null;
+
+// ---- Analitik (pencatatan) ----
 const wibDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
-
 type EventType = "visit" | "click_google_review" | "feedback_open";
 
 export async function recordEvent(db: Db, unitId: string, type: EventType, src: Source) {
@@ -88,13 +255,12 @@ export async function recordEvent(db: Db, unitId: string, type: EventType, src: 
   ]);
 }
 
-// ---- Masukan ----
+// ---- Masukan (pencatatan) ----
 export async function countRecentFeedbackByIp(db: Db, ipHash: string, windowSec: number) {
-  const since = Math.floor(Date.now() / 1000) - windowSec;
   const r = await db
     .select({ n: sql<number>`count(*)` })
     .from(feedback)
-    .where(and(eq(feedback.ipHash, ipHash), gt(feedback.createdAt, since)))
+    .where(and(eq(feedback.ipHash, ipHash), gt(feedback.createdAt, nowSec() - windowSec)))
     .get();
   return r?.n ?? 0;
 }

@@ -8,6 +8,13 @@
       "when": 1795316660030,
       "tag": "0000_public_tyger_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795326486267,
+      "tag": "0001_mixed_tana_nile",
+      "breakpoints": true
     }
   ]
 }

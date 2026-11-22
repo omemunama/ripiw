@@ -1,4 +1,4 @@
-import type { PublicUnit } from "../data/units";
+import type { Unit } from "../env";
 import type { Source } from "@ripiw/shared";
 import { Footer, Layout } from "./layout";
 
@@ -29,14 +29,14 @@ const Chevron = () => (
   </svg>
 );
 
-export const Landing = ({ unit, src }: { unit: PublicUnit; src: Source }) => {
+export const Landing = ({ unit, src }: { unit: Unit; src: Source }) => {
   const q = `?src=${src}`;
   const canReview = !!unit.googleReviewUrl;
   return (
-    <Layout title={`${unit.name} — Terima kasih`}>
+    <Layout title={`${unit.name ?? "ripiw.id"} — Terima kasih`}>
       <header class="top">
         {unit.logoKey ? (
-          <img class="logo" src={`/${unit.slug}/logo?v=${unit.updatedAt}`} alt={unit.name} width="56" height="56" />
+          <img class="logo" src={`/${unit.slug}/logo?v=${unit.updatedAt}`} alt={unit.name ?? ""} width="56" height="56" />
         ) : (
           <div class="logo badge" role="img" aria-label="ripiw.id"><BadgeCheck /></div>
         )}

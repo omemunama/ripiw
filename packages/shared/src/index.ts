@@ -60,38 +60,127 @@ export function normalizeWa(input: string): string | null {
 export const nfcUrl = (origin: string, slug: string) => `${origin}/${slug}?src=nfc`;
 export const qrUrl = (origin: string, slug: string) => `${origin}/${slug}?src=qr`;
 
-// ---- Unit (QR+NFC) ----
-export const MAX_FREE_UNITS = 1;
+// ---- Kartu pra-cetak (kode + PIN) ----
 export const MAX_LOGO_BYTES = 512 * 1024; // hasil resize klien 256x256 jauh di bawah ini
 
-export const unitCreateSchema = z.object({
-  name: z.string().trim().min(2, "Minimal 2 karakter").max(80),
-  slug: slugSchema,
-  googleReview: z.string().trim().max(300).optional().default(""),
-  waNumber: z.string().trim().max(20).optional().default(""),
-});
-export const unitUpdateSchema = z.object({
-  name: z.string().trim().min(2, "Minimal 2 karakter").max(80),
-  googleReview: z.string().trim().max(300).optional().default(""),
-  waNumber: z.string().trim().max(20).optional().default(""),
-  active: z.boolean().optional(),
-});
-export type UnitCreateInput = z.infer<typeof unitCreateSchema>;
-export type UnitUpdateInput = z.infer<typeof unitUpdateSchema>;
+/** Alfabet kode kartu: tanpa i, l, o, 0, 1 agar tidak ambigu saat diketik dari kartu. */
+export const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+export const CODE_LENGTH = 6;
+export const PIN_LENGTH = 6;
+export const MAX_PIN_ATTEMPTS = 5;
+export const PIN_LOCK_SECONDS = 30 * 60;
 
-/** Bentuk unit yang dikirim API ke PWA. */
-export type UnitDto = {
-  id: string;
-  slug: string;
-  name: string;
+/** Ambil karakter acak tanpa bias (rejection sampling). `rand(n)` harus mengembalikan n byte acak kriptografis. */
+function pick(rand: (n: number) => Uint8Array, count: number, alphabet: string): string {
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < count) {
+    for (const b of rand(count * 2)) {
+      if (b < limit && out.length < count) out += alphabet[b % alphabet.length];
+    }
+  }
+  return out;
+}
+export const generateCode = (rand: (n: number) => Uint8Array) => pick(rand, CODE_LENGTH, CODE_ALPHABET);
+export const generatePin = (rand: (n: number) => Uint8Array) => pick(rand, PIN_LENGTH, "0123456789");
+
+export const codeSchema = z.string().trim().toLowerCase().regex(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`), "Kode tidak valid");
+export const pinSchema = z.string().trim().regex(new RegExp(`^[0-9]{${PIN_LENGTH}}$`), `PIN harus ${PIN_LENGTH} angka`);
+
+export const activationSchema = z.object({
+  mapsUrl: z.string().trim().min(5, "Tempel tautan Google Maps tempat Anda").max(2000),
+  pin: pinSchema,
+  merchantName: z.string().trim().max(100).optional().default(""),
+  waNumber: z.string().trim().max(20).optional().default(""),
+});
+export const loginSchema = z.object({ code: codeSchema, pin: pinSchema });
+export const changePlaceSchema = z.object({ mapsUrl: z.string().trim().min(5).max(2000), pin: pinSchema });
+export const cardSettingsSchema = z.object({
+  merchantName: z.string().trim().max(100).optional().default(""),
+  waNumber: z.string().trim().max(20).optional().default(""),
+});
+export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
+export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
+
+// ---- Place ID dari URL Google Maps ----
+/**
+ * Place ID (ChIJ...) = base64url( 0A 12 09 <fid1 little-endian 8B> 11 <fid2 little-endian 8B> ),
+ * dengan fid = pasangan hex "0x…:0x…" yang ada di URL Maps (`!1s0x…:0x…` atau `ftid=`).
+ * Diverifikasi: hasilnya membuka tempat yang sama di Google Maps.
+ */
+export function fidToPlaceId(h1: string, h2: string): string {
+  const le = (h: string) => {
+    let v = BigInt(h);
+    const out: number[] = [];
+    for (let i = 0; i < 8; i++) { out.push(Number(v & 0xffn)); v >>= 8n; }
+    return out;
+  };
+  const bytes = Uint8Array.from([0x0a, 0x12, 0x09, ...le(h1), 0x11, ...le(h2)]);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const PLACE_ID_RE = /^ChIJ[A-Za-z0-9_-]{20,}$/;
+
+/** Ekstrak Place ID dan nama tempat dari URL Maps panjang (tanpa jaringan). */
+export function parseMapsUrl(raw: string): { placeId: string | null; name: string | null } {
+  const input = raw.trim();
+  if (PLACE_ID_RE.test(input)) return { placeId: input, name: null };
+
+  let text = input;
+  try { text = decodeURIComponent(input); } catch { /* biarkan apa adanya */ }
+
+  let placeId: string | null = null;
+  const direct = text.match(/!19s(ChIJ[A-Za-z0-9_-]+)/) ?? text.match(/(?:place_?id[:=]|query_place_id=)(ChIJ[A-Za-z0-9_-]+)/i);
+  if (direct?.[1]) placeId = direct[1];
+  if (!placeId) {
+    const fid = text.match(/(0x[0-9a-f]{1,16}):(0x[0-9a-f]{1,16})/i);
+    if (fid?.[1] && fid[2]) placeId = fidToPlaceId(fid[1], fid[2]);
+  }
+
+  let name: string | null = null;
+  const nm = text.match(/\/maps\/place\/([^/@?]+)/);
+  if (nm?.[1]) name = nm[1].replace(/\+/g, " ").trim() || null;
+  return { placeId, name };
+}
+
+/** Host yang boleh dibuka server untuk mengikuti tautan pendek (mencegah SSRF). */
+export function mapsHostKind(urlStr: string): "short" | "long" | null {
+  let u: URL;
+  try { u = new URL(urlStr); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const h = u.hostname.toLowerCase();
+  if (h === "maps.app.goo.gl" || (h === "goo.gl" && u.pathname.startsWith("/maps"))) return "short";
+  if (/^(www\.)?google\.(com|co\.id)$/.test(h) || h === "maps.google.com") return u.pathname.startsWith("/maps") ? "long" : null;
+  return null;
+}
+
+/** Bentuk data kartu untuk merchant (tanpa rahasia). */
+export type CardDto = {
+  code: string;
+  status: "unclaimed" | "active";
+  name: string | null;
+  placeId: string | null;
+  merchantName: string | null;
+  waNumber: string | null;
   hasLogo: boolean;
   logoVersion: number;
-  googleReviewUrl: string | null;
-  waNumber: string | null;
   plan: "free" | "pro";
   proUntil: number | null;
   active: boolean;
+  activatedAt: number | null;
+};
+
+/** Baris untuk admin: CardDto + info operasional. */
+export type AdminCardDto = CardDto & {
   createdAt: number;
+  batchId: string | null;
+  hasPin: boolean;
+  lockedUntil: number | null;
+  visits: number;
+  reviewClicks: number;
+  feedbacks: number;
 };
 
 /** Deteksi tipe gambar dari magic bytes (jangan percaya header Content-Type). */

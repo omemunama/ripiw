@@ -1,15 +1,15 @@
 import { FEEDBACK_CATEGORIES } from "@ripiw/shared";
-import type { PublicUnit } from "../data/units";
+import type { Unit } from "../env";
 import { Footer, Layout } from "./layout";
 
 type Values = { category?: string; message?: string; customerName?: string; customerWa?: string };
 
 export const FeedbackForm = ({
   unit, src, errors = {}, values = {},
-}: { unit: PublicUnit; src: string; errors?: Record<string, string>; values?: Values }) => (
-  <Layout title={`Masukan — ${unit.name}`}>
+}: { unit: Unit; src: string; errors?: Record<string, string>; values?: Values }) => (
+  <Layout title={`Masukan — ${unit.name ?? ""}`}>
     <h1>Ada kendala atau masukan?</h1>
-    <p class="sub">Pesan ini dikirim langsung ke pengelola {unit.name}.</p>
+    <p class="sub">Pesan ini dikirim langsung ke pengelola {unit.name ?? "toko ini"}.</p>
     <form method="post" action={`/${unit.slug}/feedback?src=${src}`}>
       <label for="category">Kategori (opsional)</label>
       <select id="category" name="category">
@@ -31,7 +31,7 @@ export const FeedbackForm = ({
   </Layout>
 );
 
-export const FeedbackDone = ({ unit, waUrl }: { unit: PublicUnit; waUrl: string | null }) => (
+export const FeedbackDone = ({ unit, waUrl }: { unit: Unit; waUrl: string | null }) => (
   <Layout title="Terkirim">
     <h1>Terima kasih!</h1>
     <p class="sub">Masukan Anda sudah kami terima dan akan ditindaklanjuti.</p>

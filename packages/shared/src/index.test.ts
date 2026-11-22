@@ -23,7 +23,7 @@ describe("normalizeWa", () => {
   it("menolak tidak valid", () => expect(normalizeWa("abc")).toBeNull());
 });
 
-import { detectImageType, unitCreateSchema } from "./index";
+import { detectImageType } from "./index";
 describe("detectImageType", () => {
   it("PNG", () => expect(detectImageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]))).toBe("image/png"));
   it("JPEG", () => expect(detectImageType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg"));
@@ -34,9 +34,34 @@ describe("detectImageType", () => {
     expect(detectImageType(new TextEncoder().encode("%PDF-1.7 ......"))).toBeNull();
   });
 });
-describe("unitCreateSchema", () => {
-  it("menerima input minimal", () =>
-    expect(unitCreateSchema.safeParse({ name: "Kopi Senja", slug: "kopi-senja" }).success).toBe(true));
-  it("menolak slug terlarang", () =>
-    expect(unitCreateSchema.safeParse({ name: "X Y", slug: "api" }).success).toBe(false));
+import { fidToPlaceId, parseMapsUrl, mapsHostKind, generateCode, generatePin, CODE_ALPHABET } from "./index";
+describe("Place ID dari URL Maps", () => {
+  it("konversi FID cocok dengan contoh publik Google (Sydney)", () =>
+    expect(fidToPlaceId("0x6b12ae37b47f5b37", "0x8eaddfcd1b32ca52")).toBe("ChIJN1t_tDeuEmsRUsoyG83frY4"));
+  it("mengurai URL panjang Maps", () => {
+    const u = "https://www.google.com/maps/place/kodepagi/@-6.9675992,107.7673885,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c47c1b779fdd:0xfb518b59533ac016!8m2!3d-6.9675992!4d107.7699688";
+    expect(parseMapsUrl(u)).toEqual({ placeId: "ChIJ3Z93G3zEaC4RFsA6U1mLUfs", name: "kodepagi" });
+  });
+  it("memakai !19s Place ID bila ada", () =>
+    expect(parseMapsUrl("https://www.google.com/maps/place/Toko+Candy/data=!4m2!3m1!19sChIJN1t_tDeuEmsRUsoyG83frY4?x=1")).toEqual({ placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4", name: "Toko Candy" }));
+  it("menerima Place ID mentah", () => expect(parseMapsUrl("ChIJN1t_tDeuEmsRUsoyG83frY4").placeId).toBe("ChIJN1t_tDeuEmsRUsoyG83frY4"));
+  it("tanpa data -> null", () => expect(parseMapsUrl("https://www.google.com/maps").placeId).toBeNull());
+  it("allowlist host", () => {
+    expect(mapsHostKind("https://maps.app.goo.gl/abc")).toBe("short");
+    expect(mapsHostKind("https://www.google.com/maps/place/x")).toBe("long");
+    expect(mapsHostKind("https://evil.example/maps/place/x")).toBeNull();
+    expect(mapsHostKind("http://maps.app.goo.gl/abc")).toBeNull();
+    expect(mapsHostKind("https://www.google.com/search?q=1")).toBeNull();
+  });
+});
+describe("kode dan PIN", () => {
+  const rand = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+  it("kode 6 karakter dari alfabet tanpa ambigu", () => {
+    for (let i = 0; i < 200; i++) {
+      const c = generateCode(rand);
+      expect(c).toHaveLength(6);
+      for (const ch of c) expect(CODE_ALPHABET.includes(ch)).toBe(true);
+    }
+  });
+  it("PIN 6 angka", () => expect(generatePin(rand)).toMatch(/^[0-9]{6}$/));
 });

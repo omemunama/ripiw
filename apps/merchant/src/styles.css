@@ -9,7 +9,7 @@ h2{font-size:16px;margin:0 0 12px}
 .row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}
 .mut{color:var(--mut);font-size:13px}.err{color:#b42318;font-size:13px;margin:4px 0 0}.ok{color:#15803d;font-size:13px;margin:6px 0 0}
 label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
-input[type=text],input[type=tel],input:not([type]){width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:12px;background:#fff}
+input:not([type=checkbox]):not([type=file]):not([type=radio]){width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:12px;background:#fff}
 button{font:inherit;font-weight:600;padding:10px 14px;border:0;border-radius:12px;background:var(--blue);color:#fff;cursor:pointer}
 button.sec{background:#eff6ff;color:var(--blue)}button.ghost{background:none;color:var(--mut);padding:6px 8px}
 button.danger{background:#fef2f2;color:#b42318}
@@ -43,3 +43,8 @@ select{font:inherit;padding:8px 10px;border:1px solid #d1d5db;border-radius:10px
 .chart .bar{background:#93c5fd;border-radius:3px 3px 0 0;min-height:1px}
 .chart .bar.k{background:var(--blue)}
 .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.tbl th,.tbl td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td:first-child{font-family:ui-monospace,Menlo,monospace}
+.tbl.kv td:first-child{font-family:inherit;color:var(--mut);width:34%}
+input[type=number]{width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:12px}

@@ -1,37 +1,42 @@
-import { Hono, type Context } from "hono";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arctic";
 import { createDb } from "@ripiw/db";
 import {
-  ANALYTICS_RANGES, FEEDBACK_STATUSES, feedbackStatusSchema,
-  MAX_FREE_UNITS, MAX_LOGO_BYTES, detectImageType, normalizeWa, resolveGoogleReviewUrl,
-  unitCreateSchema, unitUpdateSchema, type UnitDto,
+  ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
+  changePlaceSchema, detectImageType, feedbackStatusSchema, loginSchema, normalizeWa, paidSchema,
+  type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
-import type { AppEnv } from "./env";
+import type { AppEnv, Bindings } from "./env";
+import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoogleUser } from "./auth";
+import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } from "./crypto";
+import { resolvePlace } from "./maps";
+import { analytics, listFeedback, updateFeedbackStatus } from "./data/inbox";
 import {
-  createSession, destroySession, getSessionUser, requireUser, upsertDevUser, upsertGoogleUser,
-} from "./auth";
-import { analyticsForUser, listFeedbackForUser, updateFeedbackStatusForUser } from "./data/inbox";
-import {
-  countFreeUnitsForUser, createUnitForUser, getUnitForUser, listUnitsForUser, slugExists,
-  updateUnitForUser, type PublicUnit,
+  adminSummary, applyPlace, createBatch, currentPeriodStart, getUnitBySlug, listCardsAdmin, listPlaceHistory,
+  markPaid, regeneratePin, resetCard, setActive, setLogoKey, toCardDto, updateSettings, verifyPin,
 } from "./data/units";
 
 export const api = new Hono<AppEnv>();
+
+const dbOf = (c: { env: Bindings }) => createDb(c.env.DB);
+const isSecure = (c: Context<AppEnv>) => new URL(c.req.url).protocol === "https:";
 
 /** Halaman utama dasbor setelah login: root di APP_HOST, selain itu APP_BASE_PATH. */
 const appHome = (c: Context<AppEnv>) =>
   new URL(c.req.url).hostname === c.env.APP_HOST ? "/" : (c.env.APP_BASE_PATH ?? "/");
 
-const dbOf = (c: { env: AppEnv["Bindings"] }) => createDb(c.env.DB);
+const zodErrors = (issues: { path: PropertyKey[]; message: string }[]) => {
+  const e: Record<string, string> = {};
+  for (const i of issues) e[String(i.path[0] ?? "form")] ??= i.message;
+  return e;
+};
+const pickRange = (v: string | undefined): AnalyticsRange =>
+  (ANALYTICS_RANGES as readonly string[]).includes(v ?? "") ? (v as AnalyticsRange) : "7d";
+const pickStatus = (v: string | undefined): FeedbackStatus | undefined =>
+  (FEEDBACK_STATUSES as readonly string[]).includes(v ?? "") ? (v as FeedbackStatus) : undefined;
 
-const toDto = (u: PublicUnit): UnitDto => ({
-  id: u.id, slug: u.slug, name: u.name, hasLogo: !!u.logoKey, logoVersion: u.updatedAt,
-  googleReviewUrl: u.googleReviewUrl, waNumber: u.waNumber, plan: u.plan, proUntil: u.proUntil,
-  active: u.active, createdAt: u.createdAt,
-});
-
-// Perlindungan CSRF: semua request yang mengubah data wajib membawa header kustom
+// Perlindungan CSRF: request yang mengubah data wajib membawa header kustom
 // (tidak bisa dikirim lintas-origin tanpa preflight CORS, yang tidak kita izinkan).
 api.use("*", async (c, next) => {
   const m = c.req.method;
@@ -44,11 +49,11 @@ api.use("*", async (c, next) => {
 
 api.get("/health", (c) => c.json({ ok: true }));
 
-// ---------- Auth ----------
+// ===================== Login Google (khusus admin) =====================
 const OAUTH_COOKIE_OPTS = (secure: boolean) =>
   ({ httpOnly: true, secure, sameSite: "Lax", path: "/", maxAge: 600 }) as const;
 
-function googleClient(env: AppEnv["Bindings"]) {
+function googleClient(env: Bindings) {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REDIRECT_URI) return null;
   return new Google(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI);
 }
@@ -58,9 +63,8 @@ api.get("/auth/google", (c) => {
   if (!google) return c.json({ error: "Google OAuth belum dikonfigurasi" }, 503);
   const state = generateState();
   const verifier = generateCodeVerifier();
-  const secure = new URL(c.req.url).protocol === "https:";
-  setCookie(c, "oauth_state", state, OAUTH_COOKIE_OPTS(secure));
-  setCookie(c, "oauth_verifier", verifier, OAUTH_COOKIE_OPTS(secure));
+  setCookie(c, "oauth_state", state, OAUTH_COOKIE_OPTS(isSecure(c)));
+  setCookie(c, "oauth_verifier", verifier, OAUTH_COOKIE_OPTS(isSecure(c)));
   return c.redirect(google.createAuthorizationURL(state, verifier, ["openid", "email", "profile"]).toString());
 });
 
@@ -74,17 +78,14 @@ api.get("/auth/google/callback", async (c) => {
   deleteCookie(c, "oauth_state", { path: "/" });
   deleteCookie(c, "oauth_verifier", { path: "/" });
   if (!state || !code || !savedState || !verifier || state !== savedState) return c.redirect(`${appHome(c)}?error=oauth`);
-
   try {
     const tokens = await google.validateAuthorizationCode(code, verifier);
-    const claims = decodeIdToken(tokens.idToken()) as {
-      sub: string; email?: string; email_verified?: boolean; name?: string;
-    };
+    const claims = decodeIdToken(tokens.idToken()) as { sub: string; email?: string; email_verified?: boolean; name?: string };
     if (!claims.email || claims.email_verified === false) return c.redirect(`${appHome(c)}?error=email`);
     const db = dbOf(c);
     const user = await upsertGoogleUser(db, { sub: claims.sub, email: claims.email, name: claims.name });
     await createSession(c, db, user.id);
-    return c.redirect(appHome(c));
+    return c.redirect(`${appHome(c)}#/admin`);
   } catch {
     return c.redirect(`${appHome(c)}?error=oauth`);
   }
@@ -96,7 +97,7 @@ api.get("/auth/dev-login", async (c) => {
   const db = dbOf(c);
   const user = await upsertDevUser(db, c.req.query("email") ?? "dev@example.test");
   await createSession(c, db, user.id);
-  return c.redirect(appHome(c));
+  return c.redirect(`${appHome(c)}#/admin`);
 });
 
 api.post("/auth/logout", async (c) => {
@@ -104,140 +105,234 @@ api.post("/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
+const adminEmails = (env: Bindings) =>
+  (env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+// Sesi Google: ada user? admin?
 api.get("/me", async (c) => {
   const user = await getSessionUser(c, dbOf(c));
-  return user ? c.json(user) : c.json({ error: "unauthorized" }, 401);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  return c.json({ ...user, isAdmin: adminEmails(c.env).includes(user.email.toLowerCase()) });
 });
 
-// ---------- Unit (semua query difilter userId) ----------
-const units = new Hono<AppEnv>();
-units.use("*", requireUser(dbOf));
-
-units.get("/", async (c) => {
-  const rows = await listUnitsForUser(dbOf(c), c.get("user").id);
-  return c.json(rows.map(toDto));
-});
-
-/** Ubah input mentah form menjadi nilai tersimpan, atau kembalikan pesan galat per kolom. */
-function normalizeFields(v: { googleReview: string; waNumber: string }) {
-  const errors: Record<string, string> = {};
-  let googleReviewUrl: string | null = null;
-  let waNumber: string | null = null;
-  if (v.googleReview) {
-    googleReviewUrl = resolveGoogleReviewUrl(v.googleReview);
-    if (!googleReviewUrl) errors.googleReview = "Masukkan tautan pendek g.page/r/…/review atau Place ID";
-  }
-  if (v.waNumber) {
-    waNumber = normalizeWa(v.waNumber);
-    if (!waNumber) errors.waNumber = "Nomor WhatsApp tidak valid (contoh: 0812…)";
-  }
-  return { errors, googleReviewUrl, waNumber };
-}
-
-const zodErrors = (issues: { path: PropertyKey[]; message: string }[]) => {
-  const e: Record<string, string> = {};
-  for (const i of issues) e[String(i.path[0] ?? "form")] ??= i.message;
-  return e;
+const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const user = await getSessionUser(c, dbOf(c));
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  if (!adminEmails(c.env).includes(user.email.toLowerCase())) return c.json({ error: "forbidden" }, 403);
+  c.set("user", user);
+  await next();
 };
 
-units.post("/", async (c) => {
-  const db = dbOf(c);
-  const userId = c.get("user").id;
-  const parsed = unitCreateSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
-  const f = normalizeFields(parsed.data);
-  if (Object.keys(f.errors).length) return c.json({ errors: f.errors }, 400);
+// ===================== Merchant: kode + PIN =====================
+const card = new Hono<AppEnv>();
 
-  if ((await countFreeUnitsForUser(db, userId)) >= MAX_FREE_UNITS) {
-    return c.json({ errors: { form: "Paket Free hanya mencakup 1 unit. Tingkatkan ke Pro untuk menambah unit." } }, 402);
-  }
-  if (await slugExists(db, parsed.data.slug)) return c.json({ errors: { slug: "Slug sudah dipakai" } }, 409);
-  try {
-    const u = await createUnitForUser(db, userId, {
-      slug: parsed.data.slug, name: parsed.data.name, googleReviewUrl: f.googleReviewUrl, waNumber: f.waNumber,
-    });
-    return c.json(toDto(u), 201);
-  } catch {
-    return c.json({ errors: { slug: "Slug sudah dipakai" } }, 409); // balapan dengan unique constraint
-  }
+const lockMsg = (until: number) => {
+  const mins = Math.max(1, Math.ceil((until - Math.floor(Date.now() / 1000)) / 60));
+  return `Terlalu banyak percobaan. Coba lagi dalam ${mins} menit.`;
+};
+
+card.post("/login", async (c) => {
+  const parsed = loginSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, parsed.data.code);
+  if (!unit) return c.json({ errors: { form: "Kode atau PIN salah" } }, 401);
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
+  if (check.result === "nopin") return c.json({ errors: { form: "Kartu ini belum punya PIN. Hubungi admin." } }, 403);
+  if (check.result === "bad") return c.json({ errors: { form: `Kode atau PIN salah. Sisa percobaan: ${check.remaining}.` } }, 401);
+  if (unit.status !== "active") return c.json({ errors: { form: "Kartu belum diaktivasi. Scan kartu untuk mengaktifkannya." } }, 409);
+  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
+    httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
+  });
+  return c.json(toCardDto(unit));
 });
 
-units.patch("/:id", async (c) => {
-  const db = dbOf(c);
-  const userId = c.get("user").id;
-  const parsed = unitUpdateSchema.safeParse(await c.req.json().catch(() => null));
+card.post("/logout", (c) => {
+  deleteCookie(c, CARD_COOKIE, { path: "/api" });
+  return c.json({ ok: true });
+});
+
+const requireCard: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const code = await verifyCardSession(c.env, getCookie(c, CARD_COOKIE));
+  if (!code) return c.json({ error: "unauthorized" }, 401);
+  const unit = await getUnitBySlug(dbOf(c), code);
+  if (!unit || unit.status !== "active") return c.json({ error: "unauthorized" }, 401);
+  c.set("card", unit);
+  await next();
+};
+card.use("*", async (c, next) => {
+  const p = new URL(c.req.url).pathname;
+  if (p.endsWith("/card/login") || p.endsWith("/card/logout")) return next();
+  return requireCard(c, next);
+});
+
+card.get("/", async (c) => {
+  const u = c.get("card");
+  return c.json({ ...toCardDto(u), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
+    placeName: p.placeName, startedAt: p.startedAt, endedAt: p.endedAt,
+  })) });
+});
+
+card.patch("/", async (c) => {
+  const parsed = cardSettingsSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
-  const f = normalizeFields(parsed.data);
-  if (Object.keys(f.errors).length) return c.json({ errors: f.errors }, 400);
-  const u = await updateUnitForUser(db, userId, c.req.param("id"), {
-    name: parsed.data.name, googleReviewUrl: f.googleReviewUrl, waNumber: f.waNumber,
-    ...(parsed.data.active === undefined ? {} : { active: parsed.data.active }),
-  });
-  return u ? c.json(toDto(u)) : c.json({ error: "not_found" }, 404);
+  let wa: string | null = null;
+  if (parsed.data.waNumber) {
+    wa = normalizeWa(parsed.data.waNumber);
+    if (!wa) return c.json({ errors: { waNumber: "Nomor WhatsApp tidak valid (contoh: 0812…)" } }, 400);
+  }
+  const db = dbOf(c);
+  await updateSettings(db, c.get("card").id, { merchantName: parsed.data.merchantName || null, waNumber: wa });
+  return c.json(toCardDto((await getUnitBySlug(db, c.get("card").slug))!));
+});
+
+// Ganti tempat: wajib PIN lagi. Riwayat tempat lama tersimpan.
+card.post("/place", async (c) => {
+  const parsed = changePlaceSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = c.get("card");
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
+  if (check.result !== "ok") return c.json({ errors: { pin: check.result === "bad" ? `PIN salah. Sisa percobaan: ${check.remaining}.` : "PIN belum tersedia" } }, 401);
+  const place = await resolvePlace(parsed.data.mapsUrl);
+  if (!place.ok) return c.json({ errors: { mapsUrl: place.error } }, 400);
+  await applyPlace(db, unit, place);
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
 });
 
 const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as const;
 
-units.put("/:id/logo", async (c) => {
-  const db = dbOf(c);
-  const userId = c.get("user").id;
-  const unit = await getUnitForUser(db, userId, c.req.param("id"));
-  if (!unit) return c.json({ error: "not_found" }, 404);
-
+card.put("/logo", async (c) => {
+  const unit = c.get("card");
   const bytes = new Uint8Array(await c.req.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > MAX_LOGO_BYTES) {
-    return c.json({ errors: { logo: "Ukuran logo harus di bawah 512 KB setelah diproses" } }, 413);
-  }
+  if (bytes.length === 0 || bytes.length > MAX_LOGO_BYTES) return c.json({ errors: { logo: "Ukuran logo harus di bawah 512 KB setelah diproses" } }, 413);
   const type = detectImageType(bytes);
   if (!type) return c.json({ errors: { logo: "Format harus PNG, JPG, atau WebP" } }, 415);
-
   const key = `logos/${unit.id}/${crypto.randomUUID()}.${EXT[type]}`;
   await c.env.LOGOS.put(key, bytes, { httpMetadata: { contentType: type } });
-  const updated = await updateUnitForUser(db, userId, unit.id, { logoKey: key });
-  if (unit.logoKey) c.executionCtx.waitUntil(c.env.LOGOS.delete(unit.logoKey));
-  return c.json(toDto(updated!));
-});
-
-units.delete("/:id/logo", async (c) => {
   const db = dbOf(c);
-  const userId = c.get("user").id;
-  const unit = await getUnitForUser(db, userId, c.req.param("id"));
-  if (!unit) return c.json({ error: "not_found" }, 404);
+  await setLogoKey(db, unit.id, key);
   if (unit.logoKey) c.executionCtx.waitUntil(c.env.LOGOS.delete(unit.logoKey));
-  const updated = await updateUnitForUser(db, userId, unit.id, { logoKey: null });
-  return c.json(toDto(updated!));
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
 });
 
-api.route("/units", units);
-
-// ---------- Masukan & analitik ----------
-const inbox = new Hono<AppEnv>(); // GET/PATCH /api/feedback...
-const stats = new Hono<AppEnv>(); // GET /api/analytics
-inbox.use("*", requireUser(dbOf));
-stats.use("*", requireUser(dbOf));
-
-/** unitId opsional; bila ada, harus milik user (kalau tidak, hasil kosong karena filter userId). */
-inbox.get("/", async (c) => {
-  const status = c.req.query("status");
-  const rows = await listFeedbackForUser(dbOf(c), c.get("user").id, {
-    unitId: c.req.query("unitId") || undefined,
-    status: (FEEDBACK_STATUSES as readonly string[]).includes(status ?? "") ? (status as (typeof FEEDBACK_STATUSES)[number]) : undefined,
-  });
-  return c.json(rows);
+card.delete("/logo", async (c) => {
+  const unit = c.get("card");
+  const db = dbOf(c);
+  if (unit.logoKey) c.executionCtx.waitUntil(c.env.LOGOS.delete(unit.logoKey));
+  await setLogoKey(db, unit.id, null);
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
 });
 
-inbox.patch("/:id", async (c) => {
+/** period=current (default): hanya sejak tempat saat ini; period=all: termasuk tempat sebelumnya. */
+const sinceFor = async (c: Context<AppEnv>) =>
+  c.req.query("period") === "all" ? null : await currentPeriodStart(dbOf(c), c.get("card").id);
+
+card.get("/feedback", async (c) =>
+  c.json(await listFeedback(dbOf(c), { unitId: c.get("card").id, status: pickStatus(c.req.query("status")), since: await sinceFor(c) })));
+
+card.patch("/feedback/:id", async (c) => {
   const parsed = feedbackStatusSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
-  const ok = await updateFeedbackStatusForUser(dbOf(c), c.get("user").id, c.req.param("id"), parsed.data.status);
+  const ok = await updateFeedbackStatus(dbOf(c), c.req.param("id"), parsed.data.status, c.get("card").id);
   return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
 });
 
-stats.get("/", async (c) => {
-  const r = c.req.query("range") ?? "7d";
-  const range = (ANALYTICS_RANGES as readonly string[]).includes(r) ? (r as (typeof ANALYTICS_RANGES)[number]) : "7d";
-  return c.json(await analyticsForUser(dbOf(c), c.get("user").id, range, c.req.query("unitId") || undefined));
+card.get("/analytics", async (c) =>
+  c.json(await analytics(dbOf(c), pickRange(c.req.query("range")), { unitId: c.get("card").id, since: await sinceFor(c) })));
+
+api.route("/card", card);
+
+// ===================== Admin =====================
+const admin = new Hono<AppEnv>();
+admin.use("*", requireAdmin);
+
+admin.get("/summary", async (c) => c.json(await adminSummary(dbOf(c))));
+
+admin.get("/cards", async (c) => {
+  const status = c.req.query("status");
+  return c.json(await listCardsAdmin(dbOf(c), {
+    status: status === "active" || status === "unclaimed" ? status : undefined,
+    q: c.req.query("q") || undefined,
+    batchId: c.req.query("batch") || undefined,
+    limit: Math.min(Number(c.req.query("limit")) || 100, 200),
+    offset: Number(c.req.query("offset")) || 0,
+  }));
 });
 
-api.route("/feedback", inbox);
-api.route("/analytics", stats);
+// Batch: PIN asli hanya muncul di respons ini. Simpan/cetak segera (tidak bisa dilihat lagi).
+admin.post("/batches", async (c) => {
+  const parsed = batchSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  return c.json(await createBatch(dbOf(c), c.env, parsed.data.count), 201);
+});
+
+admin.get("/cards/:code", async (c) => {
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  const found = (await listCardsAdmin(db, { q: unit.slug, limit: 5 })).items.find((i) => i.code === unit.slug);
+  return c.json({ card: found, places: await listPlaceHistory(db, unit.id) });
+});
+
+admin.post("/cards/:code/paid", async (c) => {
+  const parsed = paidSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  return c.json({ proUntil: await markPaid(db, unit, parsed.data.months) });
+});
+
+admin.post("/cards/:code/pin", async (c) => {
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  return c.json({ pin: await regeneratePin(db, c.env, unit) });
+});
+
+admin.post("/cards/:code/reset", async (c) => {
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  await resetCard(db, unit);
+  return c.json({ ok: true });
+});
+
+admin.patch("/cards/:code", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { active?: unknown } | null;
+  if (typeof body?.active !== "boolean") return c.json({ errors: { active: "Nilai tidak valid" } }, 400);
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  await setActive(db, unit.id, body.active);
+  return c.json({ ok: true });
+});
+
+admin.get("/feedback", async (c) => {
+  const db = dbOf(c);
+  const code = c.req.query("code");
+  const unit = code ? await getUnitBySlug(db, code) : null;
+  if (code && !unit) return c.json([]);
+  return c.json(await listFeedback(db, { unitId: unit?.id, status: pickStatus(c.req.query("status")), limit: 200 }));
+});
+
+admin.patch("/feedback/:id", async (c) => {
+  const parsed = feedbackStatusSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const ok = await updateFeedbackStatus(dbOf(c), c.req.param("id"), parsed.data.status);
+  return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+});
+
+admin.get("/analytics", async (c) => {
+  const db = dbOf(c);
+  const code = c.req.query("code");
+  const unit = code ? await getUnitBySlug(db, code) : null;
+  if (code && !unit) return c.json({ error: "not_found" }, 404);
+  return c.json(await analytics(db, pickRange(c.req.query("range")), { unitId: unit?.id }));
+});
+
+api.route("/admin", admin);
+

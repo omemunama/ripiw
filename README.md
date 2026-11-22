@@ -1,43 +1,48 @@
 # ripiw.id
 
-Platform dynamic redirect NFC/QR untuk ulasan Google Maps (PRD v1.0). Seluruh server di Cloudflare.
+Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D1 + R2).
+
+## Konsep: kartu dicetak lebih dulu, diaktifkan belakangan
+1. **Admin** membuat batch kartu: tiap kartu punya **kode acak** (URL `ripiw.id/k7x9q2`) dan **PIN** pasangannya. QR dan NFC dicetak dengan URL itu. PIN hanya tampil sekali (CSV).
+2. **Scan pertama** → halaman aktivasi. Merchant menempel **tautan Google Maps** tempatnya + PIN. Place ID diambil otomatis dari tautan (tautan pendek `maps.app.goo.gl` diikuti server dengan allowlist host; Place ID diturunkan dari ID fitur Maps bila perlu). URL yang sama lalu menjadi halaman ulasan.
+3. **Merchant tanpa akun**: masuk dasbor dengan **kode + PIN** (Beranda, Masukan, Analitik, ganti tempat, logo, QR). Ganti tempat butuh PIN; riwayat tempat dan datanya disimpan.
+4. **Admin** (login Google, email di `ADMIN_EMAILS`): daftar semua kartu + statistik, buat batch, tandai lunas (6/12 bulan), buat PIN baru, reset aktivasi, nonaktifkan, analitik global.
+
+PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 30 menit. Pembayaran Pro manual (admin menandai lunas).
 
 ## Struktur
-- `apps/worker` — Hono di Workers: halaman pelanggan (`/{slug}`), API, dan penyaji PWA (host `app.*`)
-- `apps/merchant` — PWA merchant (Vite + React + vite-plugin-pwa)
+- `apps/worker` — Hono di Workers: halaman pelanggan (`/{kode}`), aktivasi, API (`/api/card/*`, `/api/admin/*`), penyaji PWA
+- `apps/merchant` — PWA (Vite + React): login kode+PIN, dasbor kartu, halaman admin
 - `packages/db` — skema Drizzle (D1) + migrasi
-- `packages/shared` — skema Zod, validasi slug, helper URL/WA
+- `packages/shared` — skema Zod, kode/PIN, parser URL Maps, helper
 
-## Memulai
+## Memulai (lokal)
 ```bash
 pnpm install
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars
 pnpm --filter @ripiw/merchant build          # wrangler butuh apps/merchant/dist
 pnpm db:migrate:local
-pnpm --filter @ripiw/worker exec wrangler d1 execute ripiw-db --local --file=seed.dev.sql
-pnpm dev:worker                              # http://localhost:8787/kopi-senja
+pnpm dev:worker                              # http://localhost:8787
+pnpm dev:merchant                            # http://localhost:5173 (proxy /api ke :8787)
 ```
-Salin `apps/worker/.dev.vars.example` ke `.dev.vars` untuk rahasia lokal.
-
-### Login lokal
-- Tanpa Google: dengan `DEV_LOGIN=1` di `.dev.vars`, buka `http://localhost:5173/api/auth/dev-login?email=anda@example.test`.
-- Dasbor merchant: `pnpm dev:merchant` (http://localhost:5173, `/api` di-proxy ke Worker di :8787).
-- Google OAuth: buat OAuth client (Web) di Google Cloud Console, isi `GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI` di `.dev.vars`.
-  Redirect URI lokal `http://localhost:5173/api/auth/google/callback`; produksi `https://app.ripiw.id/api/auth/google/callback`.
-
-## Aturan penting
-- Fungsi data milik merchant di `apps/worker/src/data` **wajib** memfilter `userId` (pengganti RLS).
-- `DEV_LOGIN` tidak boleh diset di produksi.
-- Slug maks 32 karakter agar URL NFC muat di NTAG213.
+Admin lokal: `http://localhost:5173/api/auth/dev-login?email=admin@example.test` (butuh `DEV_LOGIN=1`, `ADMIN_EMAILS` di `.dev.vars`). Buat batch di tab Batch, buka `http://localhost:8787/{kode}` untuk aktivasi.
 
 ## Deploy (Cloudflare)
-Sudah dibuat di akun: D1 `ripiw-db`, R2 `ripiw-logos`, Worker `ripiw` → https://ripiw.kodepagi.workers.dev (dasbor di `/app/`).
+Akun: D1 `ripiw-db`, R2 `ripiw-logos`, Worker `ripiw` → https://ripiw.kodepagi.workers.dev (dasbor di `/app/`).
 ```bash
 pnpm run deploy        # build PWA (base /app/) lalu wrangler deploy. Pakai `run`: `pnpm deploy` adalah perintah bawaan pnpm.
-pnpm --filter @ripiw/worker db:migrate:remote   # setelah ada migrasi baru
+pnpm --filter @ripiw/worker db:migrate:remote   # sebelum deploy bila ada migrasi baru
 ```
-Rahasia (sekali saja, jalankan sendiri di terminal): `wrangler secret put IP_SALT | GOOGLE_CLIENT_ID | GOOGLE_CLIENT_SECRET`.
+Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_PEPPER`, `ADMIN_EMAILS` (email admin, pisah koma), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+**`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
 
 ### Saat nanti punya domain
-1. Pasang custom domain `ripiw.id` dan `app.ripiw.id` ke Worker; set `GOOGLE_REDIRECT_URI` ke `https://app.ripiw.id/api/auth/google/callback` (+ tambahkan di Google Cloud Console).
-2. Build PWA dengan `VITE_PUBLIC_ORIGIN=https://ripiw.id` agar QR/NFC memakai domain publik.
-3. Ganti QR dan tulis ulang kartu NFC (URL lama di `workers.dev` tidak ikut pindah).
+1. Pasang custom domain `ripiw.id` (+ `app.ripiw.id`); set `GOOGLE_REDIRECT_URI` dan `DASHBOARD_URL` (mis. `https://app.ripiw.id/`); tambahkan redirect URI di Google Cloud Console.
+2. Build PWA dengan `VITE_PUBLIC_ORIGIN=https://ripiw.id` (URL pada QR/CSV memakai domain publik).
+3. **Baru cetak batch pertama.** URL pada kartu yang dicetak sebelum domain final tidak bisa dipindahkan.
+
+## Aturan penting
+- Akses merchant hanya lewat sesi kartu (cookie bertanda tangan); data admin hanya lewat `requireAdmin`.
+- `DEV_LOGIN` tidak boleh diset di produksi.
+- D1 membatasi 100 parameter per query (batch insert 8 baris per statement).
+- Migrasi `0001` dibuat tangan (dengan cadangan tabel anak) karena `DROP TABLE units` men-cascade; jangan generate ulang tanpa memeriksanya.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { AnalyticsDto, AnalyticsRange, UnitDto } from "@ripiw/shared";
-import { api } from "./api";
+import type { AnalyticsDto, AnalyticsRange } from "@ripiw/shared";
+import type { Period } from "./api";
 
 const RANGES: { id: AnalyticsRange; label: string }[] = [
   { id: "7d", label: "7 hari" },
@@ -10,21 +10,28 @@ const RANGES: { id: AnalyticsRange; label: string }[] = [
 const nf = new Intl.NumberFormat("id-ID");
 const shortDay = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 
-export function Analytics({ units }: { units: UnitDto[] }) {
+type Props = {
+  title?: string;
+  load: (range: AnalyticsRange, period: Period) => Promise<AnalyticsDto>;
+  /** Tampilkan pilihan "tempat saat ini / semua tempat". */
+  periodToggle?: boolean;
+};
+
+export function Analytics({ title = "Analitik", load, periodToggle }: Props) {
   const [range, setRange] = useState<AnalyticsRange>("7d");
-  const [unitId, setUnitId] = useState("");
+  const [period, setPeriod] = useState<Period>("current");
   const [data, setData] = useState<AnalyticsDto | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
     setError("");
-    api.analytics(range, unitId || undefined).then(
+    load(range, period).then(
       (d) => live && setData(d),
       () => live && setError("Gagal memuat analitik."),
     );
     return () => { live = false; };
-  }, [range, unitId]);
+  }, [load, range, period]);
 
   const t = data?.totals;
   const max = Math.max(1, ...(data?.series.map((s) => s.visits) ?? [1]));
@@ -32,11 +39,11 @@ export function Analytics({ units }: { units: UnitDto[] }) {
   return (
     <>
       <div className="row" style={{ marginBottom: 12 }}>
-        <h2 className="grow" style={{ margin: 0 }}>Analitik</h2>
-        {units.length > 1 && (
-          <select value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label="Unit">
-            <option value="">Semua unit</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        <h2 className="grow" style={{ margin: 0 }}>{title}</h2>
+        {periodToggle && (
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="Periode">
+            <option value="current">Tempat saat ini</option>
+            <option value="all">Semua tempat</option>
           </select>
         )}
       </div>

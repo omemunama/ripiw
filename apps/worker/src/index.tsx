@@ -1,18 +1,22 @@
 import { Hono, type Context } from "hono";
+import { setCookie } from "hono/cookie";
 import { createDb } from "@ripiw/db";
-import { feedbackInputSchema, parseSource, slugSchema } from "@ripiw/shared";
-import type { AppEnv } from "./env";
-import {
-  countRecentFeedbackByIp, getActiveUnitBySlug, insertFeedback, recordEvent,
-} from "./data/units";
+import { activationSchema, feedbackInputSchema, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
+import type { AppEnv, Unit } from "./env";
 import { api } from "./api";
+import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession } from "./crypto";
+import { resolvePlace } from "./maps";
+import {
+  applyPlace, countRecentFeedbackByIp, getUnitBySlug, insertFeedback, recordEvent, verifyPin,
+} from "./data/units";
 import { Landing, NotFoundPage } from "./pages/landing";
 import { FeedbackDone, FeedbackForm } from "./pages/feedback";
+import { ActivatePage, ActivatedPage } from "./pages/activate";
 
 const app = new Hono<AppEnv>();
 
-// Dasbor merchant (PWA): di host APP_HOST disajikan di root; di host lain (mis. workers.dev
-// sebelum punya domain) disajikan di jalur /app/. API tetap lewat Worker.
+// Dasbor (PWA): di host APP_HOST disajikan di root; di host lain (mis. workers.dev sebelum punya
+// domain) disajikan di jalur /app/. API tetap lewat Worker.
 app.use("*", async (c, next) => {
   const url = new URL(c.req.url);
   const path = url.pathname;
@@ -30,38 +34,89 @@ app.route("/api", api);
 
 const notFound = (c: Context<AppEnv>) => c.html(<NotFoundPage />, 404);
 
-// Validasi slug sekali untuk semua rute /:slug/*
-app.use("/:slug/*", async (c, next) => {
+// Validasi kode/slug sekali untuk semua rute /:slug dan /:slug/*
+const checkSlug = async (c: Context<AppEnv>, next: () => Promise<void>) => {
   if (!slugSchema.safeParse(c.req.param("slug")).success) return c.notFound();
   await next();
-});
-app.use("/:slug", async (c, next) => {
-  if (!slugSchema.safeParse(c.req.param("slug")).success) return c.notFound();
-  await next();
-});
+};
+app.use("/:slug", checkSlug);
+app.use("/:slug/*", checkSlug);
+
+/** Kartu yang sudah aktif dan tidak dinonaktifkan admin; selain itu null. */
+async function liveUnit(c: Context<AppEnv>): Promise<Unit | null> {
+  const u = await getUnitBySlug(createDb(c.env.DB), c.req.param("slug")!);
+  return u && u.status === "active" && u.active ? u : null;
+}
+
+const dashboardUrl = (c: Context<AppEnv>) => c.env.DASHBOARD_URL ?? c.env.APP_BASE_PATH ?? "/app/";
 
 app.get("/:slug", async (c) => {
   const db = createDb(c.env.DB);
-  const unit = await getActiveUnitBySlug(db, c.req.param("slug"));
-  if (!unit) return notFound(c);
+  const unit = await getUnitBySlug(db, c.req.param("slug"));
+  if (!unit || !unit.active) return notFound(c);
+  if (unit.status === "unclaimed") return c.html(<ActivatePage unit={unit} />);
   const src = parseSource(c.req.query("src"));
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "visit", src));
   return c.html(<Landing unit={unit} src={src} />);
 });
 
+// Aktivasi pertama: tempel tautan Maps + PIN. Place ID diambil otomatis dari tautan.
+app.post("/:slug/activate", async (c) => {
+  const db = createDb(c.env.DB);
+  const unit = await getUnitBySlug(db, c.req.param("slug"));
+  if (!unit || !unit.active) return notFound(c);
+  if (unit.status === "active") return c.redirect(`/${unit.slug}`, 303);
+
+  const form = await c.req.parseBody();
+  const raw = {
+    mapsUrl: String(form.mapsUrl ?? ""), pin: String(form.pin ?? ""),
+    merchantName: String(form.merchantName ?? ""), waNumber: String(form.waNumber ?? ""),
+  };
+  const values = { mapsUrl: raw.mapsUrl, merchantName: raw.merchantName, waNumber: raw.waNumber };
+  const page = (errors: Record<string, string>, status: 400 | 401 | 429 = 400) =>
+    c.html(<ActivatePage unit={unit} errors={errors} values={values} />, status);
+
+  const parsed = activationSchema.safeParse(raw);
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    for (const i of parsed.error.issues) errors[String(i.path[0] ?? "form")] ??= i.message;
+    return page(errors);
+  }
+  let wa: string | null = null;
+  if (parsed.data.waNumber) {
+    wa = normalizeWa(parsed.data.waNumber);
+    if (!wa) return page({ waNumber: "Nomor WhatsApp tidak valid (contoh: 0812…)" });
+  }
+
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  if (check.result === "locked") return page({ form: "Terlalu banyak percobaan. Coba lagi beberapa menit lagi." }, 429);
+  if (check.result === "nopin") return page({ form: "Kartu ini belum punya PIN. Hubungi ripiw.id." }, 401);
+  if (check.result === "bad") return page({ pin: `PIN salah. Sisa percobaan: ${check.remaining}.` }, 401);
+
+  const place = await resolvePlace(parsed.data.mapsUrl);
+  if (!place.ok) return page({ mapsUrl: place.error });
+
+  await applyPlace(db, unit, place, { merchantName: parsed.data.merchantName || null, waNumber: wa });
+  const fresh = (await getUnitBySlug(db, unit.slug))!;
+
+  // Langsung masuk ke dasbor kartu ini (cookie bertanda tangan, berlaku untuk /api).
+  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
+    httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
+  });
+  return c.html(<ActivatedPage unit={fresh} dashboardUrl={dashboardUrl(c)} />);
+});
+
 // Klik "Beri Ulasan": catat non-blocking, lalu redirect langsung ke Google.
 app.get("/:slug/go", async (c) => {
-  const db = createDb(c.env.DB);
-  const unit = await getActiveUnitBySlug(db, c.req.param("slug"));
+  const unit = await liveUnit(c);
   if (!unit) return notFound(c);
   if (!unit.googleReviewUrl) return c.redirect(`/${unit.slug}`, 302);
-  c.executionCtx.waitUntil(recordEvent(db, unit.id, "click_google_review", parseSource(c.req.query("src"))));
+  c.executionCtx.waitUntil(recordEvent(createDb(c.env.DB), unit.id, "click_google_review", parseSource(c.req.query("src"))));
   return c.redirect(unit.googleReviewUrl, 302);
 });
 
 app.get("/:slug/logo", async (c) => {
-  const db = createDb(c.env.DB);
-  const unit = await getActiveUnitBySlug(db, c.req.param("slug"));
+  const unit = await liveUnit(c);
   if (!unit?.logoKey) return c.notFound();
   const obj = await c.env.LOGOS.get(unit.logoKey);
   if (!obj) return c.notFound();
@@ -74,7 +129,7 @@ app.get("/:slug/logo", async (c) => {
 });
 
 app.get("/:slug/feedback", async (c) => {
-  const unit = await getActiveUnitBySlug(createDb(c.env.DB), c.req.param("slug"));
+  const unit = await liveUnit(c);
   if (!unit) return notFound(c);
   return c.html(<FeedbackForm unit={unit} src={parseSource(c.req.query("src"))} />);
 });
@@ -86,7 +141,7 @@ async function hashIp(ip: string, salt: string) {
 
 app.post("/:slug/feedback", async (c) => {
   const db = createDb(c.env.DB);
-  const unit = await getActiveUnitBySlug(db, c.req.param("slug"));
+  const unit = await liveUnit(c);
   if (!unit) return notFound(c);
   const src = parseSource(c.req.query("src"));
 
@@ -117,7 +172,7 @@ app.post("/:slug/feedback", async (c) => {
   await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash });
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "feedback_open", src));
 
-  const summary = `Masukan untuk ${unit.name}: ${parsed.data.message}`.slice(0, 500);
+  const summary = `Masukan untuk ${unit.name ?? "toko"}: ${parsed.data.message}`.slice(0, 500);
   const waUrl = unit.waNumber ? `https://wa.me/${unit.waNumber}?text=${encodeURIComponent(summary)}` : null;
   return c.html(<FeedbackDone unit={unit} waUrl={waUrl} />, 201);
 });

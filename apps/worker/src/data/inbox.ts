@@ -1,4 +1,4 @@
-// Semua fungsi di sini merchant-scoped: WAJIB memfilter lewat units.userId.
+// Cakupan: satu kartu (unitId, dari sesi PIN) atau semua kartu (admin, tanpa unitId).
 import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
@@ -7,14 +7,14 @@ import {
 
 const { units, feedback, dailyStats } = schema;
 
-export async function listFeedbackForUser(
-  db: Db, userId: string, opts: { unitId?: string; status?: FeedbackStatus; limit?: number },
+export async function listFeedback(
+  db: Db, opts: { unitId?: string; status?: FeedbackStatus; since?: number | null; limit?: number },
 ): Promise<FeedbackDto[]> {
   const nowSec = Math.floor(Date.now() / 1000);
   const freeSince = nowSec - FREE_FEEDBACK_DAYS * 86400;
-  const rows = await db
+  return db
     .select({
-      id: feedback.id, unitId: feedback.unitId, unitName: units.name, category: feedback.category,
+      id: feedback.id, unitId: feedback.unitId, unitName: sql<string>`coalesce(${units.name}, ${units.slug})`, category: feedback.category,
       message: feedback.message, customerName: feedback.customerName, customerWa: feedback.customerWa,
       status: feedback.status, createdAt: feedback.createdAt,
     })
@@ -22,9 +22,9 @@ export async function listFeedbackForUser(
     .innerJoin(units, eq(units.id, feedback.unitId))
     .where(
       and(
-        eq(units.userId, userId),
         opts.unitId ? eq(feedback.unitId, opts.unitId) : undefined,
         opts.status ? eq(feedback.status, opts.status) : undefined,
+        opts.since ? gte(feedback.createdAt, opts.since) : undefined,
         // Free: hanya 7 hari terakhir. Pro aktif: tanpa batas.
         or(and(eq(units.plan, "pro"), gte(units.proUntil, nowSec)), gte(feedback.createdAt, freeSince)),
       ),
@@ -32,15 +32,14 @@ export async function listFeedbackForUser(
     .orderBy(desc(feedback.createdAt))
     .limit(opts.limit ?? 100)
     .all();
-  return rows;
 }
 
-export async function updateFeedbackStatusForUser(db: Db, userId: string, id: string, status: FeedbackStatus) {
+/** Ubah status masukan; bila `unitId` diberikan, masukan harus milik kartu itu. */
+export async function updateFeedbackStatus(db: Db, id: string, status: FeedbackStatus, unitId?: string) {
   const owned = await db
     .select({ id: feedback.id })
     .from(feedback)
-    .innerJoin(units, eq(units.id, feedback.unitId))
-    .where(and(eq(feedback.id, id), eq(units.userId, userId)))
+    .where(and(eq(feedback.id, id), unitId ? eq(feedback.unitId, unitId) : undefined))
     .get();
   if (!owned) return false;
   await db.update(feedback).set({ status }).where(eq(feedback.id, id));
@@ -54,12 +53,17 @@ const addDays = (day: string, n: number) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 
-export async function analyticsForUser(
-  db: Db, userId: string, range: AnalyticsRange, unitId?: string,
+export async function analytics(
+  db: Db, range: AnalyticsRange, opts: { unitId?: string; since?: number | null } = {},
 ): Promise<AnalyticsDto> {
   const days = range === "7d" ? 7 : range === "30d" ? 30 : null;
   const today = wibDay();
-  const start = days ? addDays(today, -(days - 1)) : null;
+  let start = days ? addDays(today, -(days - 1)) : null;
+  // Periode tempat saat ini: jangan hitung data dari tempat sebelumnya.
+  if (opts.since) {
+    const sinceDay = wibDay(new Date(opts.since * 1000));
+    if (!start || sinceDay > start) start = sinceDay;
+  }
 
   const rows = await db
     .select({
@@ -70,11 +74,9 @@ export async function analyticsForUser(
       feedbacks: sql<number>`sum(${dailyStats.feedbacks})`,
     })
     .from(dailyStats)
-    .innerJoin(units, eq(units.id, dailyStats.unitId))
     .where(
       and(
-        eq(units.userId, userId),
-        unitId ? eq(dailyStats.unitId, unitId) : undefined,
+        opts.unitId ? eq(dailyStats.unitId, opts.unitId) : undefined,
         start ? gte(dailyStats.day, start) : undefined,
       ),
     )
@@ -96,7 +98,7 @@ export async function analyticsForUser(
   }
 
   let dayList: string[];
-  if (days && start) dayList = Array.from({ length: days }, (_, i) => addDays(start, i));
+  if (days) dayList = Array.from({ length: days }, (_, i) => addDays(addDays(today, -(days - 1)), i));
   else dayList = [...byDay.keys()].sort();
 
   return {

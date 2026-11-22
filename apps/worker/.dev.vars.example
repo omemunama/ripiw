@@ -1,10 +1,14 @@
 IP_SALT=ganti-dengan-string-acak
+# Rahasia hash PIN + sesi kartu. WAJIB di produksi: `wrangler secret put PIN_PEPPER`. Lokal boleh kosong bila DEV_LOGIN=1.
+PIN_PEPPER=
+# Email admin (dipisah koma) yang boleh membuka halaman admin lewat login Google.
+ADMIN_EMAILS=admin@example.test
 # Hanya lokal. Mengaktifkan /api/auth/dev-login. JANGAN diset di produksi.
 DEV_LOGIN=1
-# Google OAuth (Cloud Console > APIs & Services > Credentials > OAuth client ID, tipe Web)
-# Redirect URI lokal (lewat proxy Vite): http://localhost:5173/api/auth/google/callback
+# Lokal: dasbor jalan di root lewat Vite (:5173)
+APP_BASE_PATH=/
+DASHBOARD_URL=http://localhost:5173/
+# Google OAuth (login admin)
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5173/api/auth/google/callback
-# Lokal: dasbor jalan di root lewat Vite (:5173)
-APP_BASE_PATH=/

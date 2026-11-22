@@ -55,3 +55,10 @@ export async function writeNfc(url: string) {
   const reader = new window.NDEFReader!();
   await reader.write({ records: [{ recordType: "url", data: url }] }, { overwrite: true });
 }
+
+// ---- Format ----
+export const fmtDate = (sec: number) =>
+  new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(sec * 1000));
+export const fmtDateTime = (sec: number) =>
+  new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(sec * 1000));
+export const pageUrl = (code: string, src?: "nfc" | "qr") => `${PUBLIC_ORIGIN}/${code}${src ? `?src=${src}` : ""}`;
