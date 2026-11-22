@@ -36,7 +36,7 @@ export const Landing = ({ unit, src }: { unit: PublicUnit; src: Source }) => {
     <Layout title={`${unit.name} — Terima kasih`}>
       <header class="top">
         {unit.logoKey ? (
-          <img class="logo" src={`/${unit.slug}/logo`} alt={unit.name} width="56" height="56" />
+          <img class="logo" src={`/${unit.slug}/logo?v=${unit.updatedAt}`} alt={unit.name} width="56" height="56" />
         ) : (
           <div class="logo badge" role="img" aria-label="ripiw.id"><BadgeCheck /></div>
         )}

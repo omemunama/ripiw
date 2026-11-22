@@ -18,7 +18,14 @@ pnpm dev:worker                              # http://localhost:8787/kopi-senja
 ```
 Salin `apps/worker/.dev.vars.example` ke `.dev.vars` untuk rahasia lokal.
 
+### Login lokal
+- Tanpa Google: dengan `DEV_LOGIN=1` di `.dev.vars`, buka `http://localhost:5173/api/auth/dev-login?email=anda@example.test`.
+- Dasbor merchant: `pnpm dev:merchant` (http://localhost:5173, `/api` di-proxy ke Worker di :8787).
+- Google OAuth: buat OAuth client (Web) di Google Cloud Console, isi `GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI` di `.dev.vars`.
+  Redirect URI lokal `http://localhost:5173/api/auth/google/callback`; produksi `https://app.ripiw.id/api/auth/google/callback`.
+
 ## Aturan penting
 - Fungsi data milik merchant di `apps/worker/src/data` **wajib** memfilter `userId` (pengganti RLS).
+- `DEV_LOGIN` tidak boleh diset di produksi.
 - Slug maks 32 karakter agar URL NFC muat di NTAG213.
 - Untuk produksi: `wrangler d1 create ripiw-db` (isi `database_id`), `wrangler r2 bucket create ripiw-logos`, `wrangler secret put IP_SALT`.

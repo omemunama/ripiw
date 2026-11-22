@@ -5,6 +5,7 @@ import type { AppEnv } from "./env";
 import {
   countRecentFeedbackByIp, getActiveUnitBySlug, insertFeedback, recordEvent,
 } from "./data/units";
+import { api } from "./api";
 import { Landing, NotFoundPage } from "./pages/landing";
 import { FeedbackDone, FeedbackForm } from "./pages/feedback";
 
@@ -18,7 +19,7 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+app.route("/api", api);
 
 const notFound = (c: Context<AppEnv>) => c.html(<NotFoundPage />, 404);
 

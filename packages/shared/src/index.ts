@@ -59,3 +59,49 @@ export function normalizeWa(input: string): string | null {
 
 export const nfcUrl = (origin: string, slug: string) => `${origin}/${slug}?src=nfc`;
 export const qrUrl = (origin: string, slug: string) => `${origin}/${slug}?src=qr`;
+
+// ---- Unit (QR+NFC) ----
+export const MAX_FREE_UNITS = 1;
+export const MAX_LOGO_BYTES = 512 * 1024; // hasil resize klien 256x256 jauh di bawah ini
+
+export const unitCreateSchema = z.object({
+  name: z.string().trim().min(2, "Minimal 2 karakter").max(80),
+  slug: slugSchema,
+  googleReview: z.string().trim().max(300).optional().default(""),
+  waNumber: z.string().trim().max(20).optional().default(""),
+});
+export const unitUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Minimal 2 karakter").max(80),
+  googleReview: z.string().trim().max(300).optional().default(""),
+  waNumber: z.string().trim().max(20).optional().default(""),
+  active: z.boolean().optional(),
+});
+export type UnitCreateInput = z.infer<typeof unitCreateSchema>;
+export type UnitUpdateInput = z.infer<typeof unitUpdateSchema>;
+
+/** Bentuk unit yang dikirim API ke PWA. */
+export type UnitDto = {
+  id: string;
+  slug: string;
+  name: string;
+  hasLogo: boolean;
+  logoVersion: number;
+  googleReviewUrl: string | null;
+  waNumber: string | null;
+  plan: "free" | "pro";
+  proUntil: number | null;
+  active: boolean;
+  createdAt: number;
+};
+
+/** Deteksi tipe gambar dari magic bytes (jangan percaya header Content-Type). */
+export function detectImageType(b: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (
+    b.length >= 12 &&
+    String.fromCharCode(b[0]!, b[1]!, b[2]!, b[3]!) === "RIFF" &&
+    String.fromCharCode(b[8]!, b[9]!, b[10]!, b[11]!) === "WEBP"
+  ) return "image/webp";
+  return null;
+}

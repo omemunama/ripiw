@@ -20,6 +20,7 @@
   "dependencies": {
     "@ripiw/db": "workspace:*",
     "@ripiw/shared": "workspace:*",
+    "arctic": "^3.7.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.19",
     "zod": "^4.6.7"

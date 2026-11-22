@@ -4,5 +4,12 @@ export type Bindings = {
   LOGOS: R2Bucket;
   APP_HOST: string;
   IP_SALT?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Contoh: https://app.ripiw.id/api/auth/google/callback */
+  GOOGLE_REDIRECT_URI?: string;
+  /** "1" hanya di .dev.vars lokal: mengaktifkan /api/auth/dev-login. JANGAN diset di produksi. */
+  DEV_LOGIN?: string;
 };
-export type AppEnv = { Bindings: Bindings };
+export type SessionUser = { id: string; email: string; name: string | null };
+export type AppEnv = { Bindings: Bindings; Variables: { user: SessionUser } };

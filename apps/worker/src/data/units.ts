@@ -1,6 +1,6 @@
 // Lapisan akses data. Aturan: fungsi yang dipakai merchant WAJIB menerima `userId`
 // dan memfilter dengannya (pengganti RLS). Fungsi publik hanya untuk halaman pelanggan.
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import type { Source } from "@ripiw/shared";
 
@@ -20,7 +20,42 @@ export const isPro = (u: PublicUnit, nowSec = Math.floor(Date.now() / 1000)) =>
 
 // ---- Merchant-scoped ----
 export const listUnitsForUser = (db: Db, userId: string) =>
-  db.select().from(units).where(eq(units.userId, userId)).all();
+  db.select().from(units).where(eq(units.userId, userId)).orderBy(desc(units.createdAt)).all();
+
+export async function countFreeUnitsForUser(db: Db, userId: string) {
+  const r = await db
+    .select({ n: count() })
+    .from(units)
+    .where(and(eq(units.userId, userId), eq(units.plan, "free")))
+    .get();
+  return r?.n ?? 0;
+}
+
+export const slugExists = async (db: Db, slug: string) =>
+  !!(await db.select({ id: units.id }).from(units).where(eq(units.slug, slug)).get());
+
+export async function createUnitForUser(
+  db: Db,
+  userId: string,
+  v: { slug: string; name: string; googleReviewUrl: string | null; waNumber: string | null },
+) {
+  const id = crypto.randomUUID();
+  await db.insert(units).values({ id, userId, ...v });
+  return (await getUnitForUser(db, userId, id))!;
+}
+
+export async function updateUnitForUser(
+  db: Db,
+  userId: string,
+  unitId: string,
+  v: Partial<{ name: string; googleReviewUrl: string | null; waNumber: string | null; active: boolean; logoKey: string | null }>,
+) {
+  await db
+    .update(units)
+    .set({ ...v, updatedAt: sql`(unixepoch())` })
+    .where(and(eq(units.id, unitId), eq(units.userId, userId)));
+  return getUnitForUser(db, userId, unitId);
+}
 
 export const getUnitForUser = (db: Db, userId: string, unitId: string) =>
   db.select().from(units).where(and(eq(units.id, unitId), eq(units.userId, userId))).get();
