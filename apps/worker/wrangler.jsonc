@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ripiw",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // PWA merchant (hasil build apps/merchant) disajikan sebagai static assets.
+  "assets": {
+    "directory": "../merchant/dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ripiw-db",
+      // Ganti dengan ID asli setelah `wrangler d1 create ripiw-db`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+
+  "r2_buckets": [{ "binding": "LOGOS", "bucket_name": "ripiw-logos" }],
+
+  "vars": { "APP_HOST": "app.ripiw.id" }
+  // Rahasia (jangan dicommit): `wrangler secret put IP_SALT`; lokal lewat .dev.vars
+}
