@@ -3,7 +3,7 @@ import { createDb } from "@ripiw/db";
 import { feedbackInputSchema, parseSource, slugSchema } from "@ripiw/shared";
 import type { AppEnv } from "./env";
 import {
-  countRecentFeedbackByIp, getActiveUnitBySlug, insertFeedback, isPro, recordEvent,
+  countRecentFeedbackByIp, getActiveUnitBySlug, insertFeedback, recordEvent,
 } from "./data/units";
 import { Landing, NotFoundPage } from "./pages/landing";
 import { FeedbackDone, FeedbackForm } from "./pages/feedback";
@@ -38,7 +38,7 @@ app.get("/:slug", async (c) => {
   if (!unit) return notFound(c);
   const src = parseSource(c.req.query("src"));
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "visit", src));
-  return c.html(<Landing unit={unit} src={src} showLogo={isPro(unit)} />);
+  return c.html(<Landing unit={unit} src={src} />);
 });
 
 // Klik "Beri Ulasan": catat non-blocking, lalu redirect langsung ke Google.
@@ -54,7 +54,7 @@ app.get("/:slug/go", async (c) => {
 app.get("/:slug/logo", async (c) => {
   const db = createDb(c.env.DB);
   const unit = await getActiveUnitBySlug(db, c.req.param("slug"));
-  if (!unit?.logoKey || !isPro(unit)) return c.notFound();
+  if (!unit?.logoKey) return c.notFound();
   const obj = await c.env.LOGOS.get(unit.logoKey);
   if (!obj) return c.notFound();
   return new Response(obj.body, {

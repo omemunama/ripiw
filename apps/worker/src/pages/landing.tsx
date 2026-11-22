@@ -29,13 +29,13 @@ const Chevron = () => (
   </svg>
 );
 
-export const Landing = ({ unit, src, showLogo }: { unit: PublicUnit; src: Source; showLogo: boolean }) => {
+export const Landing = ({ unit, src }: { unit: PublicUnit; src: Source }) => {
   const q = `?src=${src}`;
   const canReview = !!unit.googleReviewUrl;
   return (
     <Layout title={`${unit.name} — Terima kasih`}>
       <header class="top">
-        {showLogo && unit.logoKey ? (
+        {unit.logoKey ? (
           <img class="logo" src={`/${unit.slug}/logo`} alt={unit.name} width="56" height="56" />
         ) : (
           <div class="logo badge" role="img" aria-label="ripiw.id"><BadgeCheck /></div>

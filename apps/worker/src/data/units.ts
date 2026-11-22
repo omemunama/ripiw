@@ -14,7 +14,7 @@ export async function getActiveUnitBySlug(db: Db, slug: string): Promise<PublicU
   return row ?? null;
 }
 
-/** Pro yang sudah lewat masa aktif diperlakukan sebagai Free (logo kustom tidak ditampilkan). */
+/** Pro yang sudah lewat masa aktif diperlakukan sebagai Free (kuota klik berlaku). */
 export const isPro = (u: PublicUnit, nowSec = Math.floor(Date.now() / 1000)) =>
   u.plan === "pro" && (u.proUntil ?? 0) > nowSec;
 
