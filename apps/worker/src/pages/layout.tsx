@@ -23,7 +23,7 @@ p.sub{color:#4b5563;font-size:15px;line-height:1.5;margin:0 auto;max-width:300px
 .or::before,.or::after{content:"";flex:1;height:1px;background:#e5e7eb}
 footer{margin-top:auto;text-align:center;color:#4b5563;font-size:12px;line-height:1.8}
 footer .l1{display:flex;align-items:center;justify-content:center;gap:6px}
-footer .l2{color:#6b7280}footer .l2 b{color:#111827;font-weight:700}
+footer .l2{color:#6b7280;display:flex;align-items:center;justify-content:center;gap:6px;margin-top:2px}footer .brandlogo{height:26px;width:auto;display:block}
 label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:12px;background:#fff}
 textarea{min-height:120px;resize:vertical}
@@ -58,6 +58,6 @@ const Sparkle = () => (
 export const Footer = () => (
   <footer>
     <div class="l1"><Sparkle />Pengalaman Anda membantu kami bertumbuh</div>
-    <div class="l2">Powered by <b>ripiw.id</b></div>
+    <div class="l2">Powered by <img class="brandlogo" src="/brand/logo.png" alt="ripiw.id" width="113" height="26" /></div>
   </footer>
 );

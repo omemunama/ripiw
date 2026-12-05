@@ -34,6 +34,17 @@ app.use("*", async (c, next) => {
 
 app.route("/api", api);
 
+// Logo ripiw.id untuk halaman pelanggan: berkas statis dari aset dasbor, di-cache lama.
+app.get("/brand/:file", async (c) => {
+  const file = c.req.param("file");
+  if (!/^[a-z-]+\.png$/.test(file)) return notFound(c);
+  const url = new URL(c.req.url);
+  url.pathname = `/brand/${file}`;
+  const res = await c.env.ASSETS.fetch(new Request(url, { method: "GET" }));
+  if (!res.ok) return notFound(c);
+  return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+});
+
 const notFound = (c: Context<AppEnv>) => c.html(<NotFoundPage />, 404);
 
 // Validasi kode/slug sekali untuk semua rute /:slug dan /:slug/*

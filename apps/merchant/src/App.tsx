@@ -115,7 +115,7 @@ export function App() {
     const top = (
       <>
         <div className="brand">
-          <b>ripiw.id</b><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
+          <img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
           <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Free"}</span>
         </div>
         <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant"><Icon n="person" /></a>
@@ -139,7 +139,7 @@ export function App() {
   const active = hash === "/admin/settings" ? "settings" : fm || hash === "/admin/feedback" ? "feedback" : hash === "/admin/analytics" ? "analytics" : "home";
   const top = (
     <>
-      <div className="brand"><b>ripiw.id</b><span className="sl" aria-hidden="true">/</span><span className="nm">Admin</span><span className="badge b-sec">Admin</span></div>
+      <div className="brand"><img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">Admin</span><span className="badge b-sec">Admin</span></div>
       <a href="#/admin/settings" className="iconbtn" aria-label="Pengaturan admin"><Icon n="person" /></a>
     </>
   );

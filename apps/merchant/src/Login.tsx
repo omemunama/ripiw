@@ -21,7 +21,7 @@ export function Login({ onCard, notAdmin }: { onCard: (c: CardDto) => void; notA
   return (
     <div className="login">
       <div className="thumb">r</div>
-      <h1 style={{ margin: 0 }}>ripiw.id</h1>
+      <h1 style={{ margin: 0 }}><img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" style={{ height: 40, width: "auto", display: "block" }} /></h1>
       <p className="mut" style={{ maxWidth: 300, margin: 0 }}>Masuk untuk melihat masukan dan analitik kartu ulasan Anda.</p>
       <form onSubmit={submit} style={{ width: "100%", maxWidth: 320, textAlign: "left" }}>
         <label htmlFor="code">Nama login atau kode kartu</label>
