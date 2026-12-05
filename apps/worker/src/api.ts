@@ -4,18 +4,25 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  aliasSchema, changePlaceSchema, detectImageType, feedbackStatusSchema, loginSchema, normalizeWa, paidSchema,
+  aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
 import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoogleUser } from "./auth";
 import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
-import { analytics, listFeedback, updateFeedbackStatus } from "./data/inbox";
+import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedback } from "./data/inbox";
+import { generateReport, latestReport, type Period as ReportPeriod } from "./data/reports";
 import {
-  adminSummary, aliasTaken, applyPlace, createBatch, currentPeriodStart, getUnitByLogin, getUnitBySlug, listCardsAdmin, listPlaceHistory,
-  markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, toCardDto, updateSettings, verifyPin,
+  adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, disconnectTelegram, getUnitByLogin, getUnitBySlug,
+  listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto,
+  updateSettings, verifyPin,
 } from "./data/units";
+import { notifyReport } from "./notify";
+import {
+  handleTelegramUpdate, notifyUnit, setTelegramWebhook, telegramLink, telegramReady, telegramWebhookInfo,
+} from "./telegram";
+import { timingSafeEqual } from "./crypto";
 
 export const api = new Hono<AppEnv>();
 
@@ -41,13 +48,23 @@ const pickStatus = (v: string | undefined): FeedbackStatus | undefined =>
 api.use("*", async (c, next) => {
   const m = c.req.method;
   const path = new URL(c.req.url).pathname;
-  if (m !== "GET" && m !== "HEAD" && !path.startsWith("/api/auth/google") && c.req.header("x-ripiw") !== "1") {
+  if (m !== "GET" && m !== "HEAD" && !path.startsWith("/api/auth/google") && path !== "/api/telegram/webhook" && c.req.header("x-ripiw") !== "1") {
     return c.json({ error: "csrf" }, 403);
   }
   await next();
 });
 
 api.get("/health", (c) => c.json({ ok: true }));
+
+// Webhook Telegram: tidak memakai cookie; dilindungi rahasia yang dikirim Telegram di header.
+api.post("/telegram/webhook", async (c) => {
+  const secret = c.env.TELEGRAM_WEBHOOK_SECRET;
+  const got = c.req.header("x-telegram-bot-api-secret-token") ?? "";
+  if (!secret || !timingSafeEqual(got, secret)) return c.json({ error: "forbidden" }, 403);
+  const update = await c.req.json().catch(() => null);
+  if (update) c.executionCtx.waitUntil(handleTelegramUpdate(c.env, dbOf(c), update));
+  return c.json({ ok: true });
+});
 
 // ===================== Login Google (khusus admin) =====================
 const OAUTH_COOKIE_OPTS = (secure: boolean) =>
@@ -178,9 +195,50 @@ card.use("*", async (c, next) => {
 
 card.get("/", async (c) => {
   const u = c.get("card");
-  return c.json({ ...toCardDto(u), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
+  return c.json({ ...toCardDto(u), telegramAvailable: telegramReady(c.env), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
     placeName: p.placeName, startedAt: p.startedAt, endedAt: p.endedAt,
   })) });
+});
+
+// Ubah PIN: wajib PIN lama (sama seperti ganti tempat; percobaan salah ikut menghitung kunci).
+card.post("/pin", async (c) => {
+  const parsed = changePinSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = c.get("card");
+  const check = await verifyPin(db, c.env, unit, parsed.data.currentPin);
+  if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
+  if (check.result !== "ok") return c.json({ errors: { currentPin: check.result === "bad" ? `PIN salah. Sisa percobaan: ${check.remaining}.` : "PIN belum tersedia" } }, 401);
+  await changePin(db, c.env, unit, parsed.data.newPin);
+  return c.json({ ok: true });
+});
+
+card.patch("/notify", async (c) => {
+  const parsed = notifySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = c.get("card");
+  await setNotify(db, unit.id, parsed.data);
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+});
+
+card.get("/telegram/link", async (c) => {
+  if (!telegramReady(c.env)) return c.json({ error: "Notifikasi Telegram belum tersedia" }, 503);
+  return c.json({ url: await telegramLink(c.env, c.get("card").slug) });
+});
+
+card.delete("/telegram", async (c) => {
+  const db = dbOf(c);
+  const unit = c.get("card");
+  await disconnectTelegram(db, unit.id);
+  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+});
+
+card.post("/telegram/test", async (c) => {
+  const unit = c.get("card");
+  if (!unit.tgChatId) return c.json({ errors: { form: "Telegram belum terhubung" } }, 409);
+  const ok = await notifyUnit(c.env, dbOf(c), unit, `✅ Tes notifikasi dari ripiw.id untuk <b>${unit.name ?? unit.slug}</b>.`);
+  return ok ? c.json({ ok: true }) : c.json({ errors: { form: "Pesan gagal dikirim. Hubungkan ulang Telegram." } }, 502);
 });
 
 card.patch("/", async (c) => {
@@ -250,14 +308,72 @@ card.delete("/logo", async (c) => {
 const sinceFor = async (c: Context<AppEnv>) =>
   c.req.query("period") === "all" ? null : await currentPeriodStart(dbOf(c), c.get("card").id);
 
+const feedbackFilter = (c: Context<AppEnv>) => ({
+  status: pickStatus(c.req.query("status")),
+  category: c.req.query("category") || undefined,
+  kind: c.req.query("kind") || undefined,
+  priority: c.req.query("priority") || undefined,
+});
+
 card.get("/feedback", async (c) =>
-  c.json(await listFeedback(dbOf(c), { unitId: c.get("card").id, status: pickStatus(c.req.query("status")), since: await sinceFor(c) })));
+  c.json(await listFeedback(dbOf(c), { unitId: c.get("card").id, ...feedbackFilter(c), since: await sinceFor(c) })));
+
+card.get("/feedback/:id", async (c) => {
+  const f = await getFeedbackDetail(dbOf(c), c.req.param("id"), c.get("card").id);
+  return f ? c.json(f) : c.json({ error: "not_found" }, 404);
+});
 
 card.patch("/feedback/:id", async (c) => {
-  const parsed = feedbackStatusSchema.safeParse(await c.req.json().catch(() => null));
+  const parsed = feedbackUpdateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
-  const ok = await updateFeedbackStatus(dbOf(c), c.req.param("id"), parsed.data.status, c.get("card").id);
-  return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  const f = await updateFeedback(dbOf(c), c.req.param("id"), parsed.data, "merchant", c.get("card").id);
+  return f ? c.json(f) : c.json({ error: "not_found" }, 404);
+});
+
+const DAY = 86400;
+/** Awal jendela statistik: sesuai rentang, tetapi tidak lebih awal dari tempat saat ini. */
+const statsFrom = (range: AnalyticsRange, since: number | null) => {
+  const base = range === "all" ? null : Math.floor(Date.now() / 1000) - (range === "7d" ? 7 : 30) * DAY;
+  return since && (!base || since > base) ? since : base;
+};
+
+card.get("/stats", async (c) =>
+  c.json(await feedbackStats(dbOf(c), { unitId: c.get("card").id, from: statsFrom(pickRange(c.req.query("range")), await sinceFor(c)) })));
+
+// Beranda: semua data dalam satu panggilan.
+card.get("/home", async (c) => {
+  const db = dbOf(c);
+  const u = c.get("card");
+  const since = await sinceFor(c);
+  const [an, stats, report, recent] = await Promise.all([
+    analytics(db, "7d", { unitId: u.id, since }),
+    feedbackStats(db, { unitId: u.id, from: statsFrom("7d", since) }),
+    latestReport(db, u.id, "weekly"),
+    listFeedback(db, { unitId: u.id, since, limit: 3, order: "recent" }),
+  ]);
+  return c.json({ analytics: an, stats, report, recent });
+});
+
+const pickPeriod = (v: string): ReportPeriod | null => (v === "weekly" || v === "monthly" ? v : null);
+
+card.get("/reports/:period", async (c) => {
+  const p = pickPeriod(c.req.param("period"));
+  if (!p) return c.json({ error: "not_found" }, 404);
+  return c.json(await latestReport(dbOf(c), c.get("card").id, p));
+});
+
+// Buat laporan sekarang (satu per jendela; pemanggilan ulang pada jendela yang sama mengembalikan laporan yang ada).
+card.post("/reports/:period", async (c) => {
+  const p = pickPeriod(c.req.param("period"));
+  if (!p) return c.json({ error: "not_found" }, 404);
+  const db = dbOf(c);
+  const unit = c.get("card");
+  const r = await generateReport(c.env, db, unit, p, "manual");
+  if (!r.ok) return c.json({ errors: { form: r.error } }, 422);
+  if (r.created && unit.tgChatId && (p === "weekly" ? unit.notifyWeekly : unit.notifyMonthly)) {
+    c.executionCtx.waitUntil(notifyReport(c.env, db, unit, r.report).then(() => undefined));
+  }
+  return c.json(r.report);
 });
 
 card.get("/analytics", async (c) =>
@@ -345,14 +461,50 @@ admin.get("/feedback", async (c) => {
   const code = c.req.query("code");
   const unit = code ? await getUnitBySlug(db, code) : null;
   if (code && !unit) return c.json([]);
-  return c.json(await listFeedback(db, { unitId: unit?.id, status: pickStatus(c.req.query("status")), limit: 200 }));
+  return c.json(await listFeedback(db, { unitId: unit?.id, ...feedbackFilter(c), limit: 200 }));
+});
+
+admin.get("/feedback/:id", async (c) => {
+  const f = await getFeedbackDetail(dbOf(c), c.req.param("id"));
+  return f ? c.json(f) : c.json({ error: "not_found" }, 404);
 });
 
 admin.patch("/feedback/:id", async (c) => {
-  const parsed = feedbackStatusSchema.safeParse(await c.req.json().catch(() => null));
+  const parsed = feedbackUpdateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
-  const ok = await updateFeedbackStatus(dbOf(c), c.req.param("id"), parsed.data.status);
-  return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  const f = await updateFeedback(dbOf(c), c.req.param("id"), parsed.data, "admin");
+  return f ? c.json(f) : c.json({ error: "not_found" }, 404);
+});
+
+admin.get("/stats", async (c) => {
+  const db = dbOf(c);
+  const code = c.req.query("code");
+  const unit = code ? await getUnitBySlug(db, code) : null;
+  if (code && !unit) return c.json({ error: "not_found" }, 404);
+  return c.json(await feedbackStats(db, { unitId: unit?.id, from: statsFrom(pickRange(c.req.query("range")), null) }));
+});
+
+admin.get("/home", async (c) => {
+  const db = dbOf(c);
+  const [summary, an, stats, recent] = await Promise.all([
+    adminSummary(db),
+    analytics(db, "7d"),
+    feedbackStats(db, { from: statsFrom("7d", null) }),
+    listFeedback(db, { limit: 3, order: "recent" }),
+  ]);
+  return c.json({ summary, analytics: an, stats, recent });
+});
+
+// Telegram: status dan pendaftaran webhook (token tidak pernah keluar dari server).
+admin.get("/telegram", async (c) => {
+  if (!telegramReady(c.env)) return c.json({ configured: false, aiBound: !!c.env.AI });
+  return c.json({ configured: true, aiBound: !!c.env.AI, bot: c.env.TELEGRAM_BOT_USERNAME, webhook: await telegramWebhookInfo(c.env) });
+});
+
+admin.post("/telegram/setup", async (c) => {
+  if (!telegramReady(c.env)) return c.json({ errors: { form: "Rahasia Telegram belum diatur" } }, 409);
+  const r = await setTelegramWebhook(c.env, new URL(c.req.url).origin);
+  return r.ok ? c.json({ ok: true }) : c.json({ errors: { form: r.description ?? "Gagal mendaftarkan webhook" } }, 502);
 });
 
 admin.get("/analytics", async (c) => {

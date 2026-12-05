@@ -2,7 +2,7 @@ import { FEEDBACK_CATEGORIES } from "@ripiw/shared";
 import type { Unit } from "../env";
 import { Footer, Layout } from "./layout";
 
-type Values = { category?: string; message?: string; customerName?: string; customerWa?: string };
+type Values = { category?: string; message?: string; customerName?: string; customerWa?: string; contactConsent?: boolean };
 
 export const FeedbackForm = ({
   unit, src, errors = {}, values = {},
@@ -24,6 +24,10 @@ export const FeedbackForm = ({
       <label for="customerWa">Nomor WhatsApp (opsional)</label>
       <input id="customerWa" name="customerWa" inputmode="tel" value={values.customerWa ?? ""} />
       {errors.customerWa && <div class="err">{errors.customerWa}</div>}
+      <label class="chk">
+        <input type="checkbox" name="contactConsent" checked={!!values.contactConsent} />
+        <span>Saya mengizinkan toko menghubungi saya lewat WhatsApp terkait masukan ini</span>
+      </label>
       {errors.form && <div class="err">{errors.form}</div>}
       <button type="submit" onclick="this.disabled=true;this.form.submit()">Kirim</button>
     </form>

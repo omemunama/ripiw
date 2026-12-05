@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const now = sql`(unixepoch())`;
 
@@ -42,6 +42,12 @@ export const units = sqliteTable(
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lockedUntil: integer("locked_until"),
     batchId: text("batch_id"),
+    // Notifikasi Telegram: chat_id terisi setelah merchant menekan Start di bot lewat tautan khusus.
+    tgChatId: text("tg_chat_id"),
+    notifyHigh: integer("notify_high", { mode: "boolean" }).notNull().default(true), // keluhan prioritas tinggi
+    notifyAll: integer("notify_all", { mode: "boolean" }).notNull().default(false), // semua masukan baru
+    notifyWeekly: integer("notify_weekly", { mode: "boolean" }).notNull().default(true),
+    notifyMonthly: integer("notify_monthly", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at").notNull().default(now),
     activatedAt: integer("activated_at"),
     updatedAt: integer("updated_at").notNull().default(now),
@@ -102,10 +108,53 @@ export const feedback = sqliteTable(
     customerWa: text("customer_wa"),
     ipHash: text("ip_hash"), // SHA-256(IP + salt), untuk rate limiting; bukan IP mentah
     status: text("status", { enum: ["baru", "diproses", "selesai"] }).notNull().default("baru"),
+    src: text("src", { enum: ["nfc", "qr", "direct"] }), // sumber scan saat mengirim masukan
+    contactConsent: integer("contact_consent", { mode: "boolean" }).notNull().default(false), // pelanggan mengizinkan dihubungi
+    // Hasil analisis AI (nullable: belum dianalisis / gagal). kind: keluhan|saran|apresiasi;
+    // sentiment: positif|campuran|netral|negatif; priority: tinggi|sedang|rendah (priority bisa dikoreksi merchant).
+    kind: text("kind"),
+    sentiment: text("sentiment"),
+    priority: text("priority"),
+    aiSummary: text("ai_summary"),
+    aiAction: text("ai_action"),
+    aiTags: text("ai_tags"), // JSON array string
+    analyzedAt: integer("analyzed_at"),
+    handledNote: text("handled_note"), // catatan penanganan terakhir
+    resolvedAt: integer("resolved_at"),
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [
     index("feedback_unit_created_idx").on(t.unitId, t.createdAt),
     index("feedback_ip_created_idx").on(t.ipHash, t.createdAt),
   ],
+);
+
+/** Riwayat perubahan status penanganan masukan. actor: system | merchant | admin. */
+export const feedbackHistory = sqliteTable(
+  "feedback_history",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    feedbackId: text("feedback_id").notNull().references(() => feedback.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["baru", "diproses", "selesai"] }).notNull(),
+    note: text("note"),
+    actor: text("actor", { enum: ["system", "merchant", "admin"] }).notNull(),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [index("feedback_history_fb_idx").on(t.feedbackId, t.createdAt)],
+);
+
+/** Laporan AI mingguan/bulanan per kartu. periodStart = hari pertama jendela (YYYY-MM-DD, WIB). */
+export const aiReports = sqliteTable(
+  "ai_reports",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+    period: text("period", { enum: ["weekly", "monthly"] }).notNull(),
+    periodStart: text("period_start").notNull(),
+    periodEnd: text("period_end").notNull(),
+    feedbackCount: integer("feedback_count").notNull(),
+    content: text("content").notNull(), // JSON: { summary, strengths[], problems[], recommendations[] }
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("ai_reports_unique").on(t.unitId, t.period, t.periodStart)],
 );

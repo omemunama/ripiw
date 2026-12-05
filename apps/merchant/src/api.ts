@@ -1,8 +1,13 @@
-import type { AdminCardDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDto, FeedbackStatus } from "@ripiw/shared";
+import type {
+  AdminCardDto, AiReportDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
+} from "@ripiw/shared";
 
 export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
 export type PlaceHistory = { placeName: string | null; startedAt: number; endedAt: number | null };
-export type CardFull = CardDto & { places: PlaceHistory[] };
+export type CardFull = CardDto & { places: PlaceHistory[]; telegramAvailable: boolean };
+export type HomeData = { analytics: AnalyticsDto; stats: InsightStatsDto; report: AiReportDto | null; recent: FeedbackDto[] };
+export type AdminHomeData = { summary: { total: number; unclaimed: number; active: number; pro: number }; analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
+export type TelegramStatus = { configured: boolean; aiBound: boolean; bot?: string; webhook?: { url: string; lastError: string | null } };
 export type Period = "current" | "all";
 export type Batch = { batchId: string; cards: { code: string; pin: string }[] };
 
@@ -44,9 +49,18 @@ export const api = {
   changePlace: (mapsUrl: string, pin: string) => req<CardDto>("POST", "/card/place", { mapsUrl, pin }),
   uploadLogo: (blob: Blob) => req<CardDto>("PUT", "/card/logo", blob, { "content-type": blob.type }),
   deleteLogo: () => req<CardDto>("DELETE", "/card/logo"),
-  cardFeedback: (status: FeedbackStatus | "", period: Period) =>
-    req<FeedbackDto[]>("GET", `/card/feedback${qs({ status: status || undefined, period })}`),
-  setCardFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/card/feedback/${id}`, { status }),
+  cardHome: () => req<HomeData>("GET", "/card/home"),
+  cardFeedback: (period: Period) => req<FeedbackDto[]>("GET", `/card/feedback${qs({ period })}`),
+  cardFeedbackOne: (id: string) => req<FeedbackDetailDto>("GET", `/card/feedback/${id}`),
+  updateCardFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/card/feedback/${id}`, upd),
+  cardStats: (range: AnalyticsRange, period: Period) => req<InsightStatsDto>("GET", `/card/stats${qs({ range, period })}`),
+  cardReport: (p: "weekly" | "monthly") => req<AiReportDto | null>("GET", `/card/reports/${p}`),
+  makeCardReport: (p: "weekly" | "monthly") => req<AiReportDto>("POST", `/card/reports/${p}`),
+  changePin: (currentPin: string, newPin: string) => req<{ ok: true }>("POST", "/card/pin", { currentPin, newPin }),
+  setNotify: (v: Partial<NotifyPrefs>) => req<CardDto>("PATCH", "/card/notify", v),
+  telegramLink: () => req<{ url: string }>("GET", "/card/telegram/link"),
+  telegramDisconnect: () => req<CardDto>("DELETE", "/card/telegram"),
+  telegramTest: () => req<{ ok: true }>("POST", "/card/telegram/test"),
   cardAnalytics: (range: AnalyticsRange, period: Period) =>
     req<AnalyticsDto>("GET", `/card/analytics${qs({ range, period })}`),
 
@@ -61,8 +75,12 @@ export const api = {
   adminReset: (code: string) => req<{ ok: true }>("POST", `/admin/cards/${code}/reset`),
   adminSetAlias: (code: string, alias: string) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { alias }),
   adminSetActive: (code: string, active: boolean) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { active }),
-  adminFeedback: (code: string | undefined, status: FeedbackStatus | "") =>
-    req<FeedbackDto[]>("GET", `/admin/feedback${qs({ code, status: status || undefined })}`),
-  adminSetFeedbackStatus: (id: string, status: FeedbackStatus) => req<{ ok: true }>("PATCH", `/admin/feedback/${id}`, { status }),
+  adminHome: () => req<AdminHomeData>("GET", "/admin/home"),
+  adminFeedback: (code?: string) => req<FeedbackDto[]>("GET", `/admin/feedback${qs({ code })}`),
+  adminFeedbackOne: (id: string) => req<FeedbackDetailDto>("GET", `/admin/feedback/${id}`),
+  updateAdminFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/admin/feedback/${id}`, upd),
+  adminStats: (range: AnalyticsRange, code?: string) => req<InsightStatsDto>("GET", `/admin/stats${qs({ range, code })}`),
+  adminTelegram: () => req<TelegramStatus>("GET", "/admin/telegram"),
+  adminTelegramSetup: () => req<{ ok: true }>("POST", "/admin/telegram/setup"),
   adminAnalytics: (range: AnalyticsRange, code?: string) => req<AnalyticsDto>("GET", `/admin/analytics${qs({ range, code })}`),
 };

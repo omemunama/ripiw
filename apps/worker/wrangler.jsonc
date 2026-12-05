@@ -25,11 +25,19 @@
 
   "r2_buckets": [{ "binding": "LOGOS", "bucket_name": "ripiw-logos" }],
 
+  // Workers AI: analisis masukan dan laporan. Jatah gratis harian; di luar jatah ditagih per pemakaian.
+  "ai": { "binding": "AI" },
+
+  // Laporan AI: mingguan (Senin 08:00 WIB) dan bulanan (tanggal 1, 08:00 WIB) = 01:00 UTC; diulang tiap 10 menit
+  // selama sejam agar semua kartu terproses (lihat src/cron.ts). Harus sama dengan CRON_WEEKLY/CRON_MONTHLY.
+  "triggers": { "crons": ["*/10 1 * * 1", "*/10 1 1 * *"] },
+
   "vars": {
     "APP_HOST": "app.ripiw.id",
     "APP_BASE_PATH": "/app/",
     // Tanpa domain: alamat workers.dev. Setelah punya domain: https://app.ripiw.id/api/auth/google/callback
     "GOOGLE_REDIRECT_URI": "https://ripiw.kodepagi.workers.dev/api/auth/google/callback"
   }
-  // Rahasia (jangan dicommit): IP_SALT, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET via `wrangler secret put`; lokal lewat .dev.vars
+  // Rahasia (jangan dicommit): IP_SALT, PIN_PEPPER, ADMIN_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+  // TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET via `wrangler secret put`; lokal lewat .dev.vars
 }

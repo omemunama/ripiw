@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
+import type { AnalyticsRange } from "@ripiw/shared";
 import { api, type CardFull, type Me, type Period } from "./api";
 import { Login } from "./Login";
-import { CardHome } from "./CardHome";
-import { Inbox } from "./Inbox";
 import { Analytics } from "./Analytics";
-import { AdminBatch, AdminCardDetail, AdminCards } from "./Admin";
+import { AdminCardDetail, AdminSettings } from "./Admin";
+import { FeedbackDetail, Inbox, type FeedbackOps } from "./Feedback";
+import { AdminHomePage, CardHomePage } from "./Home";
+import { Settings } from "./Settings";
+import { Icon, type IconName } from "./ui";
 
 type Session =
   | { kind: "card"; card: CardFull }
@@ -14,21 +17,68 @@ type Session =
 function useHash() {
   const [hash, setHash] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
-    const on = () => setHash(location.hash.slice(1) || "/");
+    const on = () => { setHash(location.hash.slice(1) || "/"); window.scrollTo(0, 0); };
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
   return hash;
 }
 
-// Pemuat stabil (referensi tetap) agar Inbox/Analytics tidak memuat ulang terus-menerus.
-const cardFeedback = (s: Parameters<typeof api.cardFeedback>[0], p: Period) => api.cardFeedback(s, p);
-const cardAnalytics = (r: Parameters<typeof api.cardAnalytics>[0], p: Period) => api.cardAnalytics(r, p);
-const adminFeedbackAll = (s: Parameters<typeof api.adminFeedback>[1]) => api.adminFeedback(undefined, s);
-const adminAnalyticsAll = (r: Parameters<typeof api.adminAnalytics>[0]) => api.adminAnalytics(r);
+// Objek/fungsi stabil (referensi tetap) agar komponen tidak memuat ulang terus-menerus.
+const cardOps: FeedbackOps = {
+  base: "#/feedback",
+  list: (p: Period) => api.cardFeedback(p),
+  get: api.cardFeedbackOne,
+  update: api.updateCardFeedback,
+};
+const adminOps: FeedbackOps = {
+  base: "#/admin/feedback",
+  list: () => api.adminFeedback(),
+  get: api.adminFeedbackOne,
+  update: api.updateAdminFeedback,
+};
+const cardAnalytics = (r: AnalyticsRange, p: Period) => api.cardAnalytics(r, p);
+const cardStats = (r: AnalyticsRange, p: Period) => api.cardStats(r, p);
+const adminAnalyticsAll = (r: AnalyticsRange) => api.adminAnalytics(r);
+const adminStatsAll = (r: AnalyticsRange) => api.adminStats(r);
+
+type Tab = { id: string; href: string; label: string; icon: IconName };
+
+function Shell({ top, tabs, active, badge, children }: { top: React.ReactNode; tabs: Tab[]; active: string; badge: number; children: React.ReactNode }) {
+  return (
+    <div className="shell">
+      <header className="topbar">{top}</header>
+      <main className="content">{children}</main>
+      <nav className="bottomnav" aria-label="Navigasi utama" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+        {tabs.map((t) => (
+          <a key={t.id} href={t.href} className={active === t.id ? "on" : ""} aria-current={active === t.id ? "page" : undefined}>
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <Icon n={t.icon} size={22} />
+              {t.id === "feedback" && badge > 0 && <span className="dot" aria-label={`${badge} masukan baru`}>{badge > 99 ? "99+" : badge}</span>}
+            </span>
+            {t.label}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+const CARD_TABS: Tab[] = [
+  { id: "home", href: "#/", label: "Beranda", icon: "home" },
+  { id: "feedback", href: "#/feedback", label: "Masukan", icon: "inbox" },
+  { id: "analytics", href: "#/analytics", label: "Analitik", icon: "chart" },
+];
+const ADMIN_TABS: Tab[] = [
+  { id: "home", href: "#/admin", label: "Beranda", icon: "home" },
+  { id: "feedback", href: "#/admin/feedback", label: "Masukan", icon: "inbox" },
+  { id: "analytics", href: "#/admin/analytics", label: "Analitik", icon: "chart" },
+  { id: "settings", href: "#/admin/settings", label: "Pengaturan", icon: "cards" },
+];
 
 export function App() {
   const [session, setSession] = useState<Session | undefined>(undefined);
+  const [newCount, setNewCount] = useState(0);
   const hash = useHash();
 
   const loadSession = useCallback(async () => {
@@ -39,6 +89,14 @@ export function App() {
     } catch { setSession({ kind: "none" }); }
   }, []);
   useEffect(() => { void loadSession(); }, [loadSession]);
+
+  // Lencana jumlah masukan baru di tab Masukan; diperbarui tiap pindah halaman.
+  const kind = session?.kind;
+  useEffect(() => {
+    if (kind !== "card" && kind !== "admin") return;
+    const p = kind === "card" ? api.cardStats("all", "all") : api.adminStats("all");
+    p.then((s) => setNewCount(s.byStatus.baru), () => {});
+  }, [kind, hash]);
 
   if (session === undefined) return <div className="wrap mut">Memuat…</div>;
   if (session.kind === "none") return <Login notAdmin={session.notAdmin} onCard={() => { location.hash = "/"; void loadSession(); }} />;
@@ -51,47 +109,49 @@ export function App() {
 
   if (session.kind === "card") {
     const card = session.card;
-    const tab = hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "home";
+    const fm = hash.match(/^\/feedback\/([A-Za-z0-9-]+)$/);
+    const active = hash === "/settings" ? "settings" : fm || hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "home";
+    const proActive = card.plan === "pro" && (card.proUntil ?? 0) > Date.now() / 1000;
+    const top = (
+      <>
+        <div className="brand">
+          <b>ripiw.id</b><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
+          <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Free"}</span>
+        </div>
+        <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant"><Icon n="person" /></a>
+      </>
+    );
     return (
-      <div className="wrap">
-        <header className="bar">
-          <h1>ripiw.id</h1>
-          <div className="row"><span className="mut">{card.alias ?? card.code}</span><button className="ghost" onClick={logout}>Keluar</button></div>
-        </header>
-        <nav className="tabs">
-          <a href="#/" className={tab === "home" ? "on" : ""}>Beranda</a>
-          <a href="#/feedback" className={tab === "feedback" ? "on" : ""}>Masukan</a>
-          <a href="#/analytics" className={tab === "analytics" ? "on" : ""}>Analitik</a>
-        </nav>
-        {tab === "home" && <CardHome card={card} onChange={loadSession} />}
-        {tab === "feedback" && (
-          <Inbox load={cardFeedback} setStatus={api.setCardFeedbackStatus} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />
-        )}
-        {tab === "analytics" && <Analytics load={cardAnalytics} periodToggle={card.places.length > 1} />}
-      </div>
+      <Shell top={top} tabs={CARD_TABS} active={active} badge={newCount}>
+        {active === "home" && <CardHomePage card={card} />}
+        {active === "feedback" && (fm
+          ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
+          : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />)}
+        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight />}
+        {active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} />}
+      </Shell>
     );
   }
 
   // Admin
-  const m = hash.match(/^\/admin\/card\/([a-z0-9]+)$/);
-  const tab = hash === "/admin/batch" ? "batch" : hash === "/admin/analytics" ? "analytics" : hash === "/admin/feedback" ? "feedback" : "cards";
+  const m = hash.match(/^\/admin\/card\/([a-z0-9-]+)$/);
+  const fm = hash.match(/^\/admin\/feedback\/([A-Za-z0-9-]+)$/);
+  const active = hash === "/admin/settings" ? "settings" : fm || hash === "/admin/feedback" ? "feedback" : hash === "/admin/analytics" ? "analytics" : "home";
+  const top = (
+    <>
+      <div className="brand"><b>ripiw.id</b><span className="sl" aria-hidden="true">/</span><span className="nm">Admin</span><span className="badge b-sec">Admin</span></div>
+      <a href="#/admin/settings" className="iconbtn" aria-label="Pengaturan admin"><Icon n="person" /></a>
+    </>
+  );
   return (
-    <div className="wrap">
-      <header className="bar">
-        <h1>ripiw.id · Admin</h1>
-        <div className="row"><span className="mut">{session.me.email}</span><button className="ghost" onClick={logout}>Keluar</button></div>
-      </header>
-      <nav className="tabs">
-        <a href="#/admin" className={tab === "cards" ? "on" : ""}>Kartu</a>
-        <a href="#/admin/batch" className={tab === "batch" ? "on" : ""}>Batch</a>
-        <a href="#/admin/feedback" className={tab === "feedback" ? "on" : ""}>Masukan</a>
-        <a href="#/admin/analytics" className={tab === "analytics" ? "on" : ""}>Analitik</a>
-      </nav>
+    <Shell top={top} tabs={ADMIN_TABS} active={active} badge={newCount}>
       {m ? <AdminCardDetail code={m[1]!} />
-        : tab === "batch" ? <AdminBatch />
-        : tab === "feedback" ? <Inbox title="Semua masukan" load={adminFeedbackAll} setStatus={api.adminSetFeedbackStatus} showUnit />
-        : tab === "analytics" ? <Analytics title="Analitik semua kartu" load={adminAnalyticsAll} />
-        : <AdminCards />}
-    </div>
+        : active === "feedback" ? (fm
+          ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={adminOps} backHref="#/admin/feedback" />
+          : <Inbox title="Semua masukan" ops={adminOps} showUnit />)
+        : active === "analytics" ? <Analytics title="Analitik semua kartu" loadAnalytics={adminAnalyticsAll} loadStats={adminStatsAll} />
+        : active === "settings" ? <AdminSettings email={session.me.email} onLogout={logout} />
+        : <AdminHomePage />}
+    </Shell>
   );
 }

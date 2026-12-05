@@ -1,49 +1,202 @@
 // Cakupan: satu kartu (unitId, dari sesi PIN) atau semua kartu (admin, tanpa unitId).
-import { and, desc, eq, gte, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  FREE_FEEDBACK_DAYS, type AnalyticsDto, type AnalyticsRange, type FeedbackDto, type FeedbackStatus,
+  FREE_FEEDBACK_DAYS, SENTIMENTS, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
+  type FeedbackKind, type FeedbackStatus, type FeedbackUpdate, type InsightStatsDto, type Priority, type Sentiment,
 } from "@ripiw/shared";
 
-const { units, feedback, dailyStats } = schema;
+const { units, feedback, feedbackHistory, dailyStats } = schema;
 
-export async function listFeedback(
-  db: Db, opts: { unitId?: string; status?: FeedbackStatus; since?: number | null; limit?: number },
-): Promise<FeedbackDto[]> {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const freeSince = nowSec - FREE_FEEDBACK_DAYS * 86400;
-  return db
-    .select({
-      id: feedback.id, unitId: feedback.unitId, unitName: sql<string>`coalesce(${units.name}, ${units.slug})`, category: feedback.category,
-      message: feedback.message, customerName: feedback.customerName, customerWa: feedback.customerWa,
-      status: feedback.status, createdAt: feedback.createdAt,
-    })
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+/** Free: hanya 7 hari terakhir. Pro aktif: tanpa batas. */
+const visible = () => {
+  const n = nowSec();
+  return or(and(eq(units.plan, "pro"), gte(units.proUntil, n)), gte(feedback.createdAt, n - FREE_FEEDBACK_DAYS * 86400));
+};
+
+const COLS = {
+  id: feedback.id, unitId: feedback.unitId, unitName: sql<string>`coalesce(${units.name}, ${units.slug})`, category: feedback.category,
+  message: feedback.message, customerName: feedback.customerName, customerWa: feedback.customerWa,
+  status: feedback.status, createdAt: feedback.createdAt, src: feedback.src, contactConsent: feedback.contactConsent,
+  kind: feedback.kind, sentiment: feedback.sentiment, priority: feedback.priority, aiSummary: feedback.aiSummary,
+  aiAction: feedback.aiAction, aiTags: feedback.aiTags, handledNote: feedback.handledNote, resolvedAt: feedback.resolvedAt,
+};
+
+function toDto(r: {
+  id: string; unitId: string; unitName: string; category: string | null; message: string; customerName: string | null;
+  customerWa: string | null; status: FeedbackStatus; createdAt: number; src: string | null; contactConsent: boolean;
+  kind: string | null; sentiment: string | null; priority: string | null; aiSummary: string | null; aiAction: string | null;
+  aiTags: string | null; handledNote: string | null; resolvedAt: number | null;
+}): FeedbackDto {
+  let tags: string[] = [];
+  try { const t = r.aiTags ? JSON.parse(r.aiTags) : []; if (Array.isArray(t)) tags = t.filter((x) => typeof x === "string"); } catch { /* abaikan */ }
+  return {
+    ...r, src: (r.src as FeedbackDto["src"]) ?? null, kind: r.kind as FeedbackKind | null, sentiment: r.sentiment as Sentiment | null,
+    priority: r.priority as Priority | null, aiTags: tags,
+  };
+}
+
+export type FeedbackFilter = {
+  unitId?: string; status?: FeedbackStatus; category?: string; kind?: string; priority?: string;
+  since?: number | null; until?: number | null; limit?: number;
+  /** "priority" (bawaan): belum selesai dulu, prioritas tinggi dulu. "recent": terbaru dulu. */
+  order?: "priority" | "recent";
+};
+
+export async function listFeedback(db: Db, opts: FeedbackFilter): Promise<FeedbackDto[]> {
+  const rows = await db
+    .select(COLS)
     .from(feedback)
     .innerJoin(units, eq(units.id, feedback.unitId))
     .where(
       and(
         opts.unitId ? eq(feedback.unitId, opts.unitId) : undefined,
         opts.status ? eq(feedback.status, opts.status) : undefined,
+        opts.category ? eq(feedback.category, opts.category) : undefined,
+        opts.kind ? eq(feedback.kind, opts.kind) : undefined,
+        opts.priority ? eq(feedback.priority, opts.priority) : undefined,
         opts.since ? gte(feedback.createdAt, opts.since) : undefined,
-        // Free: hanya 7 hari terakhir. Pro aktif: tanpa batas.
-        or(and(eq(units.plan, "pro"), gte(units.proUntil, nowSec)), gte(feedback.createdAt, freeSince)),
+        opts.until ? lt(feedback.createdAt, opts.until) : undefined,
+        visible(),
       ),
     )
-    .orderBy(desc(feedback.createdAt))
+    // Yang belum selesai di atas; di dalamnya prioritas tinggi lebih dulu, lalu terbaru.
+    .orderBy(
+      ...(opts.order === "recent"
+        ? [desc(feedback.createdAt)]
+        : [
+            sql`(${feedback.status} = 'selesai')`,
+            sql`case ${feedback.priority} when 'tinggi' then 0 when 'sedang' then 1 else 2 end`,
+            desc(feedback.createdAt),
+          ]),
+    )
     .limit(opts.limit ?? 100)
     .all();
+  return rows.map(toDto);
 }
 
-/** Ubah status masukan; bila `unitId` diberikan, masukan harus milik kartu itu. */
-export async function updateFeedbackStatus(db: Db, id: string, status: FeedbackStatus, unitId?: string) {
-  const owned = await db
-    .select({ id: feedback.id })
+export async function getFeedbackDetail(db: Db, id: string, unitId?: string): Promise<FeedbackDetailDto | null> {
+  const row = await db
+    .select(COLS)
     .from(feedback)
-    .where(and(eq(feedback.id, id), unitId ? eq(feedback.unitId, unitId) : undefined))
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(and(eq(feedback.id, id), unitId ? eq(feedback.unitId, unitId) : undefined, visible()))
     .get();
-  if (!owned) return false;
-  await db.update(feedback).set({ status }).where(eq(feedback.id, id));
-  return true;
+  if (!row) return null;
+  const history = await db
+    .select({ status: feedbackHistory.status, note: feedbackHistory.note, actor: feedbackHistory.actor, createdAt: feedbackHistory.createdAt })
+    .from(feedbackHistory)
+    .where(eq(feedbackHistory.feedbackId, id))
+    .orderBy(feedbackHistory.createdAt, feedbackHistory.id)
+    .all();
+  return { ...toDto(row), history };
+}
+
+/** Ubah penanganan/koreksi. Bila `unitId` diberikan, masukan harus milik kartu itu. Null = tidak ditemukan. */
+export async function updateFeedback(
+  db: Db, id: string, upd: FeedbackUpdate, actor: "merchant" | "admin", unitId?: string,
+): Promise<FeedbackDetailDto | null> {
+  const cur = await getFeedbackDetail(db, id, unitId);
+  if (!cur) return null;
+  const set: Partial<typeof feedback.$inferInsert> = {};
+  if (upd.category) set.category = upd.category;
+  if (upd.priority) set.priority = upd.priority;
+  const stmts = [];
+  if (upd.status) {
+    set.status = upd.status;
+    set.resolvedAt = upd.status === "selesai" ? nowSec() : null;
+    if (upd.note) set.handledNote = upd.note;
+    stmts.push(db.insert(feedbackHistory).values({ feedbackId: id, status: upd.status, note: upd.note || null, actor }));
+  }
+  if (Object.keys(set).length) stmts.push(db.update(feedback).set(set).where(eq(feedback.id, id)));
+  if (stmts.length) await db.batch(stmts as [(typeof stmts)[0], ...typeof stmts]);
+  return getFeedbackDetail(db, id, unitId);
+}
+
+/** Simpan hasil analisis AI (kategori hanya diisi bila pelanggan tidak memilih). */
+export async function saveAnalysis(
+  db: Db, id: string, a: { kind: string; sentiment: string; priority: string; category: string | null; summary: string; action: string; tags: string[] },
+  hadCategory: boolean,
+) {
+  await db.update(feedback).set({
+    kind: a.kind, sentiment: a.sentiment, priority: a.priority, aiSummary: a.summary, aiAction: a.action || null,
+    aiTags: JSON.stringify(a.tags), analyzedAt: nowSec(), ...(!hadCategory && a.category ? { category: a.category } : {}),
+  }).where(eq(feedback.id, id));
+}
+
+// ---- Statistik masukan ----
+const countIf = (cond: SQL) => sql<number>`coalesce(sum(case when ${cond} then 1 else 0 end), 0)`;
+
+async function windowStats(db: Db, unitId: string | undefined, from: number | null, to: number | null) {
+  const w = and(
+    unitId ? eq(feedback.unitId, unitId) : undefined,
+    from ? gte(feedback.createdAt, from) : undefined,
+    to ? lt(feedback.createdAt, to) : undefined,
+    visible(),
+  );
+  const r = await db
+    .select({
+      total: count(),
+      positif: countIf(sql`${feedback.sentiment} = 'positif'`),
+      campuran: countIf(sql`${feedback.sentiment} = 'campuran'`),
+      netral: countIf(sql`${feedback.sentiment} = 'netral'`),
+      negatif: countIf(sql`${feedback.sentiment} = 'negatif'`),
+      keluhan: countIf(sql`${feedback.kind} = 'keluhan'`),
+      saran: countIf(sql`${feedback.kind} = 'saran'`),
+      apresiasi: countIf(sql`${feedback.kind} = 'apresiasi'`),
+      resolved: countIf(sql`${feedback.kind} = 'keluhan' and ${feedback.status} = 'selesai'`),
+      avgResolve: sql<number | null>`avg(case when ${feedback.kind} = 'keluhan' and ${feedback.status} = 'selesai' and ${feedback.resolvedAt} is not null then ${feedback.resolvedAt} - ${feedback.createdAt} end)`,
+    })
+    .from(feedback)
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(w)
+    .get();
+  const cats = await db
+    .select({ category: sql<string>`coalesce(${feedback.category}, 'Lainnya')`, n: count() })
+    .from(feedback)
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(and(w, eq(feedback.kind, "keluhan")))
+    .groupBy(sql`coalesce(${feedback.category}, 'Lainnya')`)
+    .orderBy(desc(count()))
+    .all();
+  return { r: r!, cats };
+}
+
+/** Statistik periode [from, now) dan pembanding periode sebelumnya yang sama panjang. */
+export async function feedbackStats(db: Db, opts: { unitId?: string; from: number | null }): Promise<InsightStatsDto> {
+  const now = nowSec();
+  const { r, cats } = await windowStats(db, opts.unitId, opts.from, null);
+  const analyzed = r.positif + r.campuran + r.netral + r.negatif;
+  let prev: number | null = null;
+  if (opts.from) {
+    const p = (await windowStats(db, opts.unitId, opts.from - (now - opts.from), opts.from)).r;
+    const pa = p.positif + p.campuran + p.netral + p.negatif;
+    prev = pa > 0 ? p.positif / pa : null;
+  }
+  const vis = visible();
+  const wl = await db
+    .select({
+      baru: countIf(sql`${feedback.status} = 'baru'`),
+      diproses: countIf(sql`${feedback.status} = 'diproses'`),
+      selesai: countIf(sql`${feedback.status} = 'selesai'`),
+      tinggiBaru: countIf(sql`${feedback.status} = 'baru' and ${feedback.priority} = 'tinggi'`),
+    })
+    .from(feedback)
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(and(opts.unitId ? eq(feedback.unitId, opts.unitId) : undefined, vis))
+    .get();
+  const sentiment = Object.fromEntries(SENTIMENTS.map((s) => [s, r[s]])) as Record<Sentiment, number>;
+  return {
+    total: r.total, sentiment, unanalyzed: r.total - analyzed,
+    kinds: { keluhan: r.keluhan, saran: r.saran, apresiasi: r.apresiasi },
+    positiveShare: analyzed > 0 ? r.positif / analyzed : null,
+    prevPositiveShare: prev,
+    complaints: { total: r.keluhan, resolved: r.resolved, avgResolveSeconds: r.avgResolve === null ? null : Math.round(r.avgResolve), byCategory: cats },
+    byStatus: { baru: wl?.baru ?? 0, diproses: wl?.diproses ?? 0, selesai: wl?.selesai ?? 0 },
+    highPriorityNew: wl?.tinggiBaru ?? 0,
+  };
 }
 
 // ---- Analitik ----

@@ -25,7 +25,7 @@ export function parseSource(value: string | null | undefined): Source {
   return r.success ? r.data : "direct";
 }
 
-export const FEEDBACK_CATEGORIES = ["Pelayanan", "Produk/Menu", "Kebersihan", "Lainnya"] as const;
+export const FEEDBACK_CATEGORIES = ["Pelayanan", "Produk/Menu", "Kebersihan", "Waktu tunggu", "Lainnya"] as const;
 
 export const feedbackInputSchema = z.object({
   category: z.enum(FEEDBACK_CATEGORIES).optional(),
@@ -36,6 +36,8 @@ export const feedbackInputSchema = z.object({
     .trim()
     .regex(/^\+?[0-9]{8,15}$/, "Nomor WhatsApp tidak valid")
     .optional(),
+  /** Pelanggan mengizinkan toko menghubungi lewat WhatsApp. */
+  contactConsent: z.boolean().optional().default(false),
 });
 export type FeedbackInput = z.infer<typeof feedbackInputSchema>;
 
@@ -118,6 +120,13 @@ export const cardSettingsSchema = z.object({
   /** Kosong = hapus nama login. Tidak dikirim = tidak diubah. */
   alias: z.string().trim().max(ALIAS_MAX).optional(),
 });
+export const changePinSchema = z.object({ currentPin: pinSchema, newPin: pinSchema }).refine((v) => v.currentPin !== v.newPin, {
+  message: "PIN baru harus berbeda", path: ["newPin"],
+});
+export const notifySchema = z.object({
+  high: z.boolean().optional(), all: z.boolean().optional(), weekly: z.boolean().optional(), monthly: z.boolean().optional(),
+});
+export type NotifyPrefs = { high: boolean; all: boolean; weekly: boolean; monthly: boolean };
 export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
 export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
 
@@ -161,6 +170,17 @@ export function parseMapsUrl(raw: string): { placeId: string | null; name: strin
   let name: string | null = null;
   const nm = text.match(/\/maps\/place\/([^/@?]+)/);
   if (nm?.[1]) name = nm[1].replace(/\+/g, " ").trim() || null;
+  if (!name) {
+    // bentuk ?q=<plus code> <NAMA>, <alamat>… (hasil alihan tautan pendek)
+    const q = input.match(/[?&]q=([^&]+)/)?.[1];
+    if (q) {
+      let t = q;
+      try { t = decodeURIComponent(q); } catch { /* biarkan */ }
+      t = t.replace(/^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\+/i, "").replace(/\+/g, " ");
+      const first = t.split(",")[0]?.trim();
+      if (first && !/^-?\d+(\.\d+)?\s*-?\d/.test(first)) name = first;
+    }
+  }
   return { placeId, name };
 }
 
@@ -171,7 +191,8 @@ export function mapsHostKind(urlStr: string): "short" | "long" | null {
   if (u.protocol !== "https:") return null;
   const h = u.hostname.toLowerCase();
   if (h === "maps.app.goo.gl" || (h === "goo.gl" && u.pathname.startsWith("/maps"))) return "short";
-  if (/^(www\.)?google\.(com|co\.id)$/.test(h) || h === "maps.google.com") return u.pathname.startsWith("/maps") ? "long" : null;
+  if (h === "maps.google.com") return "long"; // tautan pendek mengalihkan ke maps.google.com?q=… (tanpa /maps)
+  if (/^(www\.)?google\.(com|co\.id)$/.test(h)) return u.pathname.startsWith("/maps") ? "long" : null;
   return null;
 }
 
@@ -190,6 +211,9 @@ export type CardDto = {
   proUntil: number | null;
   active: boolean;
   activatedAt: number | null;
+  /** Telegram sudah terhubung (chat_id tersimpan). */
+  tgConnected: boolean;
+  notify: NotifyPrefs;
 };
 
 /** Baris untuk admin: CardDto + info operasional. */
@@ -218,7 +242,25 @@ export function detectImageType(b: Uint8Array): "image/png" | "image/jpeg" | "im
 // ---- Masukan & analitik ----
 export const FEEDBACK_STATUSES = ["baru", "diproses", "selesai"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+export const FEEDBACK_KINDS = ["keluhan", "saran", "apresiasi"] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export const SENTIMENTS = ["positif", "campuran", "netral", "negatif"] as const;
+export type Sentiment = (typeof SENTIMENTS)[number];
+export const PRIORITIES = ["tinggi", "sedang", "rendah"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
 export const feedbackStatusSchema = z.object({ status: z.enum(FEEDBACK_STATUSES) });
+/** Perubahan penanganan: status (catatan wajib saat "selesai"), koreksi kategori/prioritas. */
+export const feedbackUpdateSchema = z
+  .object({
+    status: z.enum(FEEDBACK_STATUSES).optional(),
+    note: z.string().trim().max(500, "Maksimal 500 karakter").optional(),
+    category: z.enum(FEEDBACK_CATEGORIES).optional(),
+    priority: z.enum(PRIORITIES).optional(),
+  })
+  .refine((v) => v.status || v.category || v.priority, { message: "Tidak ada perubahan", path: ["form"] })
+  .refine((v) => v.status !== "selesai" || !!v.note, { message: "Catatan penanganan wajib diisi saat status Selesai", path: ["note"] });
+export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
 /** Riwayat masukan paket Free dibatasi 7 hari (FR-10). */
 export const FREE_FEEDBACK_DAYS = 7;
@@ -233,6 +275,46 @@ export type FeedbackDto = {
   customerWa: string | null;
   status: FeedbackStatus;
   createdAt: number;
+  src: Source | null;
+  contactConsent: boolean;
+  kind: FeedbackKind | null;
+  sentiment: Sentiment | null;
+  priority: Priority | null;
+  aiSummary: string | null;
+  aiAction: string | null;
+  aiTags: string[];
+  handledNote: string | null;
+  resolvedAt: number | null;
+};
+
+export type FeedbackHistoryDto = { status: FeedbackStatus; note: string | null; actor: "system" | "merchant" | "admin"; createdAt: number };
+export type FeedbackDetailDto = FeedbackDto & { history: FeedbackHistoryDto[] };
+
+/** Statistik masukan untuk beranda dan analitik. Persentase 0..1, null bila belum ada data. */
+export type InsightStatsDto = {
+  total: number;
+  sentiment: Record<Sentiment, number>;
+  unanalyzed: number;
+  kinds: Record<FeedbackKind, number>;
+  positiveShare: number | null;
+  /** Pangsa positif periode sebelumnya yang sama panjang (untuk selisih); null bila tak ada. */
+  prevPositiveShare: number | null;
+  complaints: { total: number; resolved: number; avgResolveSeconds: number | null; byCategory: { category: string; n: number }[] };
+  byStatus: Record<FeedbackStatus, number>;
+  highPriorityNew: number;
+};
+
+export type AiReportDto = {
+  id: number;
+  period: "weekly" | "monthly";
+  periodStart: string;
+  periodEnd: string;
+  feedbackCount: number;
+  createdAt: number;
+  summary: string;
+  strengths: string[];
+  problems: string[];
+  recommendations: string[];
 };
 
 export const ANALYTICS_RANGES = ["7d", "30d", "all"] as const;

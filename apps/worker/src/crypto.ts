@@ -50,3 +50,21 @@ export async function verifyCardSession(env: Bindings, token: string | undefined
   const expected = await (await makeHmac(pepper(env)))(`card-session:${code}:${exp}`);
   return timingSafeEqual(sig, expected) ? code : null;
 }
+
+// ---- Tautan hubung Telegram (stateless): "kode_exp_sig" (hanya a-z0-9_ agar valid sebagai parameter /start) ----
+const TG_LINK_TTL_SEC = 15 * 60;
+
+export async function signTgLink(env: Bindings, code: string) {
+  const exp = (Math.floor(Date.now() / 1000) + TG_LINK_TTL_SEC).toString(36);
+  const sig = (await (await makeHmac(pepper(env)))(`tg-link:${code}:${exp}`)).slice(0, 24);
+  return `${code}_${exp}_${sig}`;
+}
+
+/** Kembalikan kode kartu bila tanda tangan valid dan belum kedaluwarsa. */
+export async function verifyTgLink(env: Bindings, token: string): Promise<string | null> {
+  const [code, exp, sig] = token.split("_");
+  if (!code || !exp || !sig) return null;
+  if (parseInt(exp, 36) < Math.floor(Date.now() / 1000)) return null;
+  const expected = (await (await makeHmac(pepper(env)))(`tg-link:${code}:${exp}`)).slice(0, 24);
+  return timingSafeEqual(sig, expected) ? code : null;
+}

@@ -16,7 +16,8 @@ const nowSec = () => Math.floor(Date.now() / 1000);
 export const toCardDto = (u: Unit): CardDto => ({
   code: u.slug, alias: u.alias, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
   waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
-  active: u.active, activatedAt: u.activatedAt,
+  active: u.active, activatedAt: u.activatedAt, tgConnected: !!u.tgChatId,
+  notify: { high: u.notifyHigh, all: u.notifyAll, weekly: u.notifyWeekly, monthly: u.notifyMonthly },
 });
 
 // ---- Publik ----
@@ -93,6 +94,25 @@ export async function updateSettings(
   db: Db, unitId: string, v: { merchantName: string | null; waNumber: string | null; alias?: string | null },
 ) {
   await db.update(units).set({ ...v, updatedAt: nowSec() }).where(eq(units.id, unitId));
+}
+
+/** Preferensi notifikasi Telegram. Sengaja tidak mengubah updated_at (dipakai sebagai versi logo). */
+export async function setNotify(db: Db, unitId: string, p: { high?: boolean; all?: boolean; weekly?: boolean; monthly?: boolean }) {
+  const set: Partial<typeof units.$inferInsert> = {};
+  if (p.high !== undefined) set.notifyHigh = p.high;
+  if (p.all !== undefined) set.notifyAll = p.all;
+  if (p.weekly !== undefined) set.notifyWeekly = p.weekly;
+  if (p.monthly !== undefined) set.notifyMonthly = p.monthly;
+  if (Object.keys(set).length) await db.update(units).set(set).where(eq(units.id, unitId));
+}
+
+export async function disconnectTelegram(db: Db, unitId: string) {
+  await db.update(units).set({ tgChatId: null }).where(eq(units.id, unitId));
+}
+
+/** Ganti PIN (pemanggil sudah memverifikasi PIN lama). */
+export async function changePin(db: Db, env: Bindings, unit: Unit, newPin: string) {
+  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, newPin), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
 }
 
 export async function setAlias(db: Db, unitId: string, alias: string | null) {
@@ -290,9 +310,15 @@ export async function countRecentFeedbackByIp(db: Db, ipHash: string, windowSec:
 
 export async function insertFeedback(
   db: Db,
-  v: { unitId: string; category?: string; message: string; customerName?: string; customerWa?: string; ipHash: string },
+  v: {
+    unitId: string; category?: string; message: string; customerName?: string; customerWa?: string; ipHash: string;
+    src: Source; contactConsent: boolean;
+  },
 ) {
   const id = crypto.randomUUID();
-  await db.insert(feedback).values({ id, ...v });
+  await db.batch([
+    db.insert(feedback).values({ id, ...v }),
+    db.insert(schema.feedbackHistory).values({ feedbackId: id, status: "baru", actor: "system" }),
+  ]);
   return id;
 }

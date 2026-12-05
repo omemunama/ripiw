@@ -18,6 +18,12 @@ export type Bindings = {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
+  /** Workers AI (analisis masukan dan laporan). Tanpa binding ini fitur AI mati dengan tenang. */
+  AI?: Ai;
+  /** Bot Telegram untuk notifikasi merchant: token dari @BotFather, username tanpa "@", dan rahasia webhook. */
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
   /** "1" hanya di .dev.vars lokal: mengaktifkan /api/auth/dev-login. JANGAN diset di produksi. */
   DEV_LOGIN?: string;
 };

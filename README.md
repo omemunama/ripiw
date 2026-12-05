@@ -34,6 +34,10 @@ pnpm run deploy        # build PWA (base /app/) lalu wrangler deploy. Pakai `run
 pnpm --filter @ripiw/worker db:migrate:remote   # sebelum deploy bila ada migrasi baru
 ```
 Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_PEPPER`, `ADMIN_EMAILS` (email admin, pisah koma), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+
+**Notifikasi Telegram (opsional)**: buat bot lewat @BotFather, lalu `wrangler secret put` untuk `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (tanpa @), dan `TELEGRAM_WEBHOOK_SECRET` (teks acak). Setelah deploy, buka dasbor admin → Pengaturan → **Daftarkan webhook**. Tanpa rahasia ini fitur Telegram otomatis mati.
+
+**AI**: analisis masukan dan laporan memakai Workers AI (binding `AI` di `wrangler.jsonc`, tanpa kunci tambahan). Laporan mingguan/bulanan dijalankan Cron Trigger (`triggers.crons`, 01:00 UTC = 08:00 WIB).
 **`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
 
 ### Saat nanti punya domain

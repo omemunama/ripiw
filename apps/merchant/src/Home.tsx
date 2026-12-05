@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import type { AiReportDto, AnalyticsDto, FeedbackDto, InsightStatsDto } from "@ripiw/shared";
+import { api, type AdminHomeData, type CardFull, type HomeData } from "./api";
+import { FeedbackCard } from "./Feedback";
+import { pageUrl } from "./lib";
+import { AdminCards } from "./Admin";
+import { Icon, fmtDuration, pct } from "./ui";
+
+const nf = new Intl.NumberFormat("id-ID");
+
+function Attention({ stats, href }: { stats: InsightStatsDto; href: string }) {
+  const hi = stats.highPriorityNew;
+  return (
+    <section className="sec" aria-labelledby="attn">
+      <div className="sechead">
+        <h2 id="attn">Perlu perhatian</h2>
+        {hi > 0 && <span className="badge b-err"><Icon n="alert" size={14} />{hi} Prioritas Tinggi</span>}
+      </div>
+      <div className="card">
+        <div className="grid2">
+          <a href={href} className="stat err">
+            <span className="l">Masukan baru <Icon n="bell" size={18} /></span>
+            <span className="n tnum">{stats.byStatus.baru}</span>
+            <span className="s">{hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak"}</span>
+          </a>
+          <a href={href} className="stat warn">
+            <span className="l">Sedang diproses <Icon n="clock" size={18} /></span>
+            <span className="n tnum">{stats.byStatus.diproses}</span>
+            <span className="s">Menunggu catatan selesai</span>
+          </a>
+        </div>
+        <div className="row divider" style={{ justifyContent: "space-between" }}>
+          <span className="mut sm">Keluhan prioritas tinggi muncul paling atas.</span>
+          <a className="btn" href={href} style={{ background: "var(--primary)", color: "#fff", padding: "8px 12px", flex: "none" }}>Tangani <Icon n="chevron" size={16} /></a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Summary({ stats, an }: { stats: InsightStatsDto; an: AnalyticsDto }) {
+  const t = an.totals;
+  const share = t.visits > 0 ? t.feedbacks / t.visits : null;
+  const rate = stats.complaints.total > 0 ? stats.complaints.resolved / stats.complaints.total : null;
+  return (
+    <section className="sec" aria-labelledby="sum">
+      <div className="sechead"><h2 id="sum">Ringkasan bisnis</h2><span className="mut sm" style={{ fontWeight: 600 }}>7 hari terakhir</span></div>
+      <div className="grid2">
+        <div className="stat"><span className="l">Sentimen positif <span className="t-ok"><Icon n="thumb" size={18} /></span></span><span className="n tnum">{pct(stats.positiveShare)}</span><span className="s t-ok">dari {stats.total - stats.unanalyzed} masukan</span></div>
+        <div className="stat"><span className="l">Total kunjungan <span style={{ color: "var(--primary)" }}><Icon n="qr" size={18} /></span></span><span className="n tnum">{nf.format(t.visits)}</span><span className="s tnum">{t.visitsQr} QR • {t.visitsNfc} NFC • {t.visitsDirect} Langsung</span></div>
+        <div className="stat"><span className="l">Total masukan <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(t.feedbacks)}</span><span className="s">{share === null ? "Belum ada kunjungan" : `${pct(share, 1)} dari kunjungan`}</span></div>
+        <div className="stat"><span className="l">Keluhan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(rate)}</span><span className="s">{rate === null ? "Belum ada keluhan" : `Rata-rata ${fmtDuration(stats.complaints.avgResolveSeconds)}`}</span></div>
+      </div>
+    </section>
+  );
+}
+
+function Recent({ items, base, showUnit }: { items: FeedbackDto[]; base: string; showUnit?: boolean }) {
+  return (
+    <section className="sec" aria-labelledby="rec">
+      <div className="sechead"><h2 id="rec">Masukan terbaru</h2><a href={base} style={{ color: "var(--primary)", fontWeight: 600, fontSize: 12 }}>Lihat semua</a></div>
+      {items.length === 0 ? <div className="card"><b>Belum ada masukan.</b><span className="mut">Masukan pelanggan akan muncul di sini.</span></div>
+        : <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{items.map((f) => <FeedbackCard key={f.id} f={f} base={base} showUnit={showUnit} />)}</div>}
+    </section>
+  );
+}
+
+function InsightCard({ r }: { r: AiReportDto | null }) {
+  return (
+    <section className="sec" aria-labelledby="ins">
+      <div className="sechead">
+        <div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">AI Insight terbaru</h2></div>
+        {r && <span className="mut sm tnum">{r.periodStart.slice(8)}/{r.periodStart.slice(5, 7)}–{r.periodEnd.slice(8)}/{r.periodEnd.slice(5, 7)}</span>}
+      </div>
+      <div className="card">
+        {r ? (
+          <>
+            <p style={{ margin: 0 }}>{r.summary}</p>
+            <div className="callout" style={{ background: "var(--low)", color: "var(--ink)", gap: 8 }}>
+              {r.strengths[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-ok"><Icon n="thumb" size={18} /></span><span className="sm"><b>Kelebihan:</b> {r.strengths.slice(0, 2).join(", ")}</span></div>}
+              {r.recommendations[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-warn"><Icon n="bulb" size={18} /></span><span className="sm"><b>Saran:</b> {r.recommendations[0]}</span></div>}
+            </div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="mut sm tnum">Dari {r.feedbackCount} masukan dianalisis</span>
+              <a href="#/analytics" style={{ color: "var(--primary)", fontWeight: 600, fontSize: 12 }}>Lihat laporan ›</a>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="mut">Belum ada laporan. Laporan mingguan dibuat otomatis tiap Senin pukul 08:00 WIB, atau buat sekarang di halaman Analitik.</span>
+            <a className="btn" href="#/analytics">Buka Analitik</a>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function CardHomePage({ card }: { card: CardFull }) {
+  const [d, setD] = useState<HomeData | null>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { api.cardHome().then(setD, () => setError("Gagal memuat beranda.")); }, []);
+  const url = pageUrl(card.code);
+
+  return (
+    <>
+      {error && <p className="err">{error}</p>}
+      {!d && !error && <p className="mut">Memuat…</p>}
+      {d && (
+        <>
+          <Attention stats={d.stats} href="#/feedback" />
+          <Summary stats={d.stats} an={d.analytics} />
+          <InsightCard r={d.report} />
+          <Recent items={d.recent} base="#/feedback" />
+        </>
+      )}
+      <section className="sec" aria-labelledby="qa">
+        <h2 id="qa">Akses cepat pelanggan</h2>
+        <div className="card">
+          <div className="row url" style={{ justifyContent: "space-between" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{url.replace(/^https?:\/\//, "")}</span>
+            <button className="ghost" style={{ color: "var(--primary)", fontSize: 12, flex: "none" }} onClick={() => { void navigator.clipboard?.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>
+              <Icon n="copy" size={16} />{copied ? "Tersalin!" : "Salin URL"}
+            </button>
+          </div>
+          <a className="btn" href={url} target="_blank" rel="noopener"><Icon n="external" size={18} />Buka halaman ulasan</a>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function AdminHomePage() {
+  const [d, setD] = useState<AdminHomeData | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { api.adminHome().then(setD, () => setError("Gagal memuat beranda.")); }, []);
+  return (
+    <>
+      {error && <p className="err">{error}</p>}
+      {!d && !error && <p className="mut">Memuat…</p>}
+      {d && (
+        <>
+          <section className="sec">
+            <h2>Kartu</h2>
+            <div className="tiles">
+              <div className="tile"><div className="n tnum">{nf.format(d.summary.total)}</div><div className="l">Total kartu</div></div>
+              <div className="tile"><div className="n tnum">{nf.format(d.summary.active)}</div><div className="l">Aktif</div></div>
+              <div className="tile"><div className="n tnum">{nf.format(d.summary.unclaimed)}</div><div className="l">Belum diaktivasi</div></div>
+              <div className="tile"><div className="n tnum">{nf.format(d.summary.pro)}</div><div className="l">Pro</div></div>
+            </div>
+          </section>
+          <Attention stats={d.stats} href="#/admin/feedback" />
+          <Summary stats={d.stats} an={d.analytics} />
+          <Recent items={d.recent} base="#/admin/feedback" showUnit />
+        </>
+      )}
+      <section className="sec">
+        <h2>Daftar kartu</h2>
+        <AdminCards />
+      </section>
+    </>
+  );
+}

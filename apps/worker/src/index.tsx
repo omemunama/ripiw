@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { createDb } from "@ripiw/db";
 import { activationSchema, feedbackInputSchema, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
-import type { AppEnv, Unit } from "./env";
+import type { AppEnv, Bindings, Unit } from "./env";
 import { api } from "./api";
 import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
@@ -11,6 +11,8 @@ import {
 } from "./data/units";
 import { Landing, NotFoundPage } from "./pages/landing";
 import { FeedbackDone, FeedbackForm } from "./pages/feedback";
+import { processNewFeedback } from "./flow";
+import { runScheduled } from "./cron";
 import { ActivatePage, ActivatedPage } from "./pages/activate";
 
 const app = new Hono<AppEnv>();
@@ -151,12 +153,13 @@ app.post("/:slug/feedback", async (c) => {
     message: String(form.message ?? ""),
     customerName: form.customerName ? String(form.customerName) : undefined,
     customerWa: form.customerWa ? String(form.customerWa) : undefined,
+    contactConsent: form.contactConsent === "on",
   };
   const parsed = feedbackInputSchema.safeParse(raw);
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const i of parsed.error.issues) errors[String(i.path[0] ?? "form")] ??= i.message;
-    return c.html(<FeedbackForm unit={unit} src={src} errors={errors} values={raw} />, 400);
+    return c.html(<FeedbackForm unit={unit} src={src} errors={errors} values={{ ...raw, contactConsent: raw.contactConsent }} />, 400);
   }
 
   // Rate limit: maks 5 kiriman per IP per 10 menit
@@ -169,12 +172,19 @@ app.post("/:slug/feedback", async (c) => {
     );
   }
 
-  await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash });
+  const feedbackId = await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash, src });
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "feedback_open", src));
+  // Analisis AI + notifikasi Telegram berjalan di latar; pelanggan tidak menunggu.
+  c.executionCtx.waitUntil(processNewFeedback(c.env, db, unit, feedbackId, { message: parsed.data.message, category: parsed.data.category ?? null }));
 
   const summary = `Masukan untuk ${unit.name ?? "toko"}: ${parsed.data.message}`.slice(0, 500);
   const waUrl = unit.waNumber ? `https://wa.me/${unit.waNumber}?text=${encodeURIComponent(summary)}` : null;
   return c.html(<FeedbackDone unit={unit} waUrl={waUrl} />, 201);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: (event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
+    ctx.waitUntil(runScheduled(event.cron, env));
+  },
+};

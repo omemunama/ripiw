@@ -1,0 +1,260 @@
+import { useEffect, useRef, useState } from "react";
+import { PIN_LENGTH, type CardDto, type NotifyPrefs } from "@ripiw/shared";
+import { ApiError, api, type CardFull } from "./api";
+import { fmtDate, pageUrl, processLogo } from "./lib";
+import { CardPanel } from "./CardPanel";
+import { Icon } from "./ui";
+
+type Msg = { ok: boolean; text: string } | null;
+
+function useRunner(onChange: () => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const run = async (fn: () => Promise<CardDto | void | unknown>, ok: string) => {
+    setBusy(true); setErrors({}); setMsg("");
+    try { await fn(); await onChange(); setMsg(ok); return true; }
+    catch (e) { setErrors(e instanceof ApiError ? e.errors : { form: e instanceof Error ? e.message : "Terjadi kesalahan" }); return false; }
+    finally { setBusy(false); }
+  };
+  return { busy, errors, msg, run };
+}
+
+export function Settings({ card, onChange, onLogout }: { card: CardFull; onChange: () => Promise<void>; onLogout: () => void }) {
+  const proActive = card.plan === "pro" && (card.proUntil ?? 0) > Date.now() / 1000;
+  const [manage, setManage] = useState(false);
+  return (
+    <>
+      <div className="sechead"><a href="#/" className="iconbtn sm" aria-label="Kembali ke Beranda"><Icon n="back" /></a><h1 className="pg grow" style={{ marginLeft: 8 }}>Pengaturan</h1><span className="mut sm" style={{ fontWeight: 600 }}>{card.alias ?? card.code}</span></div>
+
+      <section className="sec">
+        <h2>Paket langganan</h2>
+        <div className="card">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <div>
+              <div className="row" style={{ gap: 8 }}><b>Paket {proActive ? "Pro" : "Free"}</b><span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Aktif" : "Gratis"}</span></div>
+              <span className="mut sm tnum">{proActive ? `Berlaku hingga ${fmtDate(card.proUntil!)}` : "Riwayat masukan 7 hari terakhir"}</span>
+            </div>
+            <button className="sec" onClick={() => setManage(!manage)}>Kelola</button>
+          </div>
+          {manage && <p className="hint" style={{ margin: 0 }}>Perpanjangan dan peningkatan paket diproses admin ripiw.id. Hubungi admin untuk tagihan, lalu kirim bukti transfer; masa aktif diperbarui setelah dikonfirmasi.</p>}
+          {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
+        </div>
+      </section>
+
+      <Profile card={card} onChange={onChange} />
+      <Place card={card} onChange={onChange} />
+      <TelegramSection card={card} onChange={onChange} />
+      <Security onLogout={onLogout} />
+    </>
+  );
+}
+
+function Profile({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
+  const [s, setS] = useState({ merchantName: card.merchantName ?? "", waNumber: card.waNumber ? "0" + card.waNumber.replace(/^62/, "") : "", alias: card.alias ?? "" });
+  const { busy, errors, msg, run } = useRunner(onChange);
+  return (
+    <section className="sec">
+      <h2>Profil bisnis</h2>
+      <div className="card">
+        <form style={{ display: "contents" }} onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings(s), "Profil tersimpan."); }}>
+          <label className="fld"><span style={{ fontWeight: 600 }}>Nama pemilik</span><input value={s.merchantName} onChange={(e) => setS({ ...s, merchantName: e.target.value })} maxLength={100} /></label>
+          <label className="fld"><span style={{ fontWeight: 600 }}>Nama login</span>
+            <input value={s.alias} onChange={(e) => setS({ ...s, alias: e.target.value })} maxLength={32} autoCapitalize="none" placeholder="mis. candy-kosmetik" />
+            <span className="hint">Pengganti kode saat masuk (kode {card.code} tetap bisa dipakai). Huruf kecil, angka, dan tanda hubung. URL publik tetap sama.</span></label>
+          {errors.alias && <p className="err" style={{ margin: 0 }}>{errors.alias}</p>}
+          <label className="fld"><span style={{ fontWeight: 600 }}>WhatsApp toko</span>
+            <input type="tel" inputMode="numeric" value={s.waNumber} onChange={(e) => setS({ ...s, waNumber: e.target.value })} placeholder="0812…" />
+            <span className="hint">Opsional. Pelanggan bisa meneruskan masukannya ke nomor ini.</span></label>
+          {errors.waNumber && <p className="err" style={{ margin: 0 }}>{errors.waNumber}</p>}
+          <Logo card={card} onChange={onChange} />
+          {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}
+          {errors.form && <p className="err" style={{ margin: 0 }}>{errors.form}</p>}
+          <button type="submit" className="block" disabled={busy}>Simpan profil</button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+function Logo({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
+  const { busy, errors, run } = useRunner(onChange);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <span style={{ fontWeight: 600 }}>Logo toko</span>
+      <span className="hint" style={{ margin: 0 }}>PNG, JPG, atau WebP, maks 2 MB. Otomatis dipotong persegi 256×256.</span>
+      <div className="row" style={{ paddingTop: 4 }}>
+        {card.hasLogo ? <img className="thumb" src={`/${card.code}/logo?v=${card.logoVersion}`} alt="" /> : <div className="thumb">{(card.name ?? "?").slice(0, 1).toUpperCase()}</div>}
+        <label className="btn" style={{ margin: 0, cursor: "pointer", fontSize: 14 }}>
+          {card.hasLogo ? "Ganti logo" : "Unggah logo"}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run(async () => { await api.uploadLogo(await processLogo(f)); }, "Logo diperbarui."); }} />
+        </label>
+        {card.hasLogo && <button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await api.deleteLogo(); }, "Logo dihapus.")}>Hapus</button>}
+      </div>
+      {(errors.logo || errors.form) && <p className="err" style={{ margin: 0 }}>{errors.logo ?? errors.form}</p>}
+    </div>
+  );
+}
+
+function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
+  const [place, setPlace] = useState({ mapsUrl: "", pin: "" });
+  const [showQr, setShowQr] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { busy, errors, msg, run } = useRunner(onChange);
+  const url = pageUrl(card.code);
+  return (
+    <section className="sec">
+      <h2>Halaman pelanggan &amp; QR/NFC</h2>
+      <div className="card">
+        <div className="row url" style={{ justifyContent: "space-between" }}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{url}</span>
+          <button className="ghost" style={{ color: "var(--primary)", flex: "none" }} aria-label="Salin URL" onClick={() => { void navigator.clipboard?.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>
+            <Icon n="copy" size={18} />{copied ? "Tersalin" : ""}</button>
+        </div>
+        <span className="mut sm">Tempat saat ini: <b style={{ color: "var(--ink)" }}>{card.name}</b></span>
+        <form style={{ display: "contents" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.changePlace(place.mapsUrl, place.pin); setPlace({ mapsUrl: "", pin: "" }); }, "Tempat diganti. Riwayat lama tetap tersimpan."); }}>
+          <label className="fld"><span style={{ fontWeight: 600 }}>Tautan Google Maps (ganti tempat)</span>
+            <input type="url" value={place.mapsUrl} onChange={(e) => setPlace({ ...place, mapsUrl: e.target.value })} placeholder="https://maps.app.goo.gl/…" />
+            <span className="hint">Kartu yang sama akan mengarah ke tempat baru. Riwayat tempat sebelumnya tetap tersimpan.</span></label>
+          {errors.mapsUrl && <p className="err" style={{ margin: 0 }}>{errors.mapsUrl}</p>}
+          {place.mapsUrl && (
+            <label className="fld"><span style={{ fontWeight: 600 }}>PIN untuk konfirmasi</span>
+              <input type="password" inputMode="numeric" maxLength={PIN_LENGTH} value={place.pin} onChange={(e) => setPlace({ ...place, pin: e.target.value })} required /></label>
+          )}
+          {errors.pin && <p className="err" style={{ margin: 0 }}>{errors.pin}</p>}
+          {errors.form && <p className="err" style={{ margin: 0 }}>{errors.form}</p>}
+          {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}
+          {place.mapsUrl && <button type="submit" className="block" disabled={busy}>Ganti tempat</button>}
+        </form>
+        <button className="sec block" onClick={() => setShowQr(!showQr)}><Icon n="qr" size={18} />Lihat Kode QR &amp; Halaman Ulasan</button>
+        <a className="btn" href={url} target="_blank" rel="noopener"><Icon n="external" size={18} />Buka halaman ulasan</a>
+      </div>
+      {showQr && <CardPanel slug={card.code} />}
+      {card.places.length > 1 && (
+        <div className="card stack">
+          <h3>Riwayat tempat</h3>
+          {card.places.map((p, i) => (
+            <div key={i} className="mut sm"><b style={{ color: "var(--ink)" }}>{p.placeName}</b> · {fmtDate(p.startedAt)}{p.endedAt ? ` – ${fmtDate(p.endedAt)}` : " – sekarang"}</div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string }[] = [
+  { key: "high", title: "Keluhan prioritas tinggi saja", sub: "Kirim pesan instan jika ada keluhan mendesak" },
+  { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
+  { key: "weekly", title: "Laporan AI mingguan", sub: "Setiap Senin pukul 08:00 WIB" },
+  { key: "monthly", title: "Laporan AI bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB" },
+];
+
+function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
+  const { busy, errors, msg, run } = useRunner(onChange);
+  const [waiting, setWaiting] = useState(false);
+  const [note, setNote] = useState<Msg>(null);
+  const poll = useRef<number | undefined>(undefined);
+
+  // Setelah tombol Start ditekan di Telegram, kartu terhubung lewat webhook: cek berkala sebentar.
+  useEffect(() => {
+    if (!waiting) return;
+    let n = 0;
+    poll.current = window.setInterval(() => { n++; void onChange(); if (n > 40) setWaiting(false); }, 3000);
+    return () => window.clearInterval(poll.current);
+  }, [waiting, onChange]);
+  useEffect(() => { if (card.tgConnected) setWaiting(false); }, [card.tgConnected]);
+
+  async function connect() {
+    try {
+      const { url } = await api.telegramLink();
+      window.open(url, "_blank", "noopener");
+      setWaiting(true);
+      setNote({ ok: true, text: "Tekan Start di Telegram, lalu kembali ke sini." });
+    } catch (e) { setNote({ ok: false, text: e instanceof ApiError ? e.message : "Gagal membuat tautan" }); }
+  }
+  async function test() {
+    setNote(null);
+    try { await api.telegramTest(); setNote({ ok: true, text: "Pesan tes terkirim ke Telegram Anda." }); }
+    catch (e) { setNote({ ok: false, text: e instanceof ApiError ? e.message : "Gagal mengirim tes" }); }
+  }
+
+  return (
+    <section className="sec">
+      <h2>Notifikasi Telegram</h2>
+      <div className="card">
+        {!card.telegramAvailable ? (
+          <p className="mut" style={{ margin: 0 }}>Notifikasi Telegram belum diaktifkan oleh admin. Pilihan di bawah tetap tersimpan dan berlaku begitu fitur aktif.</p>
+        ) : card.tgConnected ? (
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="row t-ok" style={{ gap: 6, fontWeight: 600 }}><Icon n="done" size={18} />Telegram terhubung</span>
+            <span className="row" style={{ gap: 6 }}>
+              <button className="sec" onClick={() => void test()}>Kirim tes</button>
+              <button className="danger" disabled={busy} onClick={() => void run(() => api.telegramDisconnect(), "Telegram diputus.")}>Putuskan</button>
+            </span>
+          </div>
+        ) : (
+          <>
+            <span className="mut">Terima keluhan penting dan laporan AI langsung di Telegram. Gratis.</span>
+            <button className="block" onClick={() => void connect()}><Icon n="send" size={18} />{waiting ? "Menunggu Start di Telegram…" : "Hubungkan Telegram"}</button>
+          </>
+        )}
+        {note && <p className={note.ok ? "ok" : "err"} style={{ margin: 0 }}>{note.text}</p>}
+
+        <div className="divider" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {TOGGLES.map((t) => (
+            <label key={t.key} className="switch">
+              <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
+              <input type="checkbox" checked={card.notify[t.key]} disabled={busy} onChange={(e) => void run(() => api.setNotify({ [t.key]: e.target.checked }), "")} />
+            </label>
+          ))}
+        </div>
+        {errors.form && <p className="err" style={{ margin: 0 }}>{errors.form}</p>}
+        {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}
+      </div>
+    </section>
+  );
+}
+
+function Security({ onLogout }: { onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ currentPin: "", newPin: "", again: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrors({}); setMsg("");
+    if (f.newPin !== f.again) { setErrors({ again: "Konfirmasi PIN tidak sama" }); return; }
+    setBusy(true);
+    try { await api.changePin(f.currentPin, f.newPin); setMsg("PIN diganti. Gunakan PIN baru saat masuk berikutnya."); setF({ currentPin: "", newPin: "", again: "" }); setOpen(false); }
+    catch (err) { setErrors(err instanceof ApiError ? err.errors : { form: "Terjadi kesalahan" }); }
+    finally { setBusy(false); }
+  }
+  const pinInput = (k: keyof typeof f, label: string) => (
+    <label className="fld"><span style={{ fontWeight: 600 }}>{label}</span>
+      <input type="password" inputMode="numeric" maxLength={PIN_LENGTH} autoComplete="off" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required placeholder={`${PIN_LENGTH} angka`} /></label>
+  );
+  return (
+    <section className="sec">
+      <h2>Keamanan &amp; Akun</h2>
+      <div className="card">
+        <button className="ghost block" style={{ justifyContent: "space-between", color: "var(--ink)", padding: "4px 0" }} onClick={() => setOpen(!open)}>
+          <span>Ubah PIN</span><Icon n="chevron" size={20} />
+        </button>
+        {open && (
+          <form style={{ display: "contents" }} onSubmit={submit}>
+            {pinInput("currentPin", "PIN saat ini")}{errors.currentPin && <p className="err" style={{ margin: 0 }}>{errors.currentPin}</p>}
+            {pinInput("newPin", "PIN baru")}{errors.newPin && <p className="err" style={{ margin: 0 }}>{errors.newPin}</p>}
+            {pinInput("again", "Ulangi PIN baru")}{errors.again && <p className="err" style={{ margin: 0 }}>{errors.again}</p>}
+            {errors.form && <p className="err" style={{ margin: 0 }}>{errors.form}</p>}
+            <button type="submit" disabled={busy}>Simpan PIN</button>
+          </form>
+        )}
+        {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}
+        <div className="divider"><button className="danger block" onClick={onLogout}><Icon n="logout" size={18} />Keluar dari akun</button></div>
+      </div>
+    </section>
+  );
+}

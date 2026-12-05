@@ -34,7 +34,7 @@ describe("detectImageType", () => {
     expect(detectImageType(new TextEncoder().encode("%PDF-1.7 ......"))).toBeNull();
   });
 });
-import { fidToPlaceId, parseMapsUrl, mapsHostKind, generateCode, generatePin, CODE_ALPHABET } from "./index";
+import { feedbackUpdateSchema, changePinSchema, fidToPlaceId, parseMapsUrl, mapsHostKind, generateCode, generatePin, CODE_ALPHABET } from "./index";
 describe("Place ID dari URL Maps", () => {
   it("konversi FID cocok dengan contoh publik Google (Sydney)", () =>
     expect(fidToPlaceId("0x6b12ae37b47f5b37", "0x8eaddfcd1b32ca52")).toBe("ChIJN1t_tDeuEmsRUsoyG83frY4"));
@@ -44,11 +44,14 @@ describe("Place ID dari URL Maps", () => {
   });
   it("memakai !19s Place ID bila ada", () =>
     expect(parseMapsUrl("https://www.google.com/maps/place/Toko+Candy/data=!4m2!3m1!19sChIJN1t_tDeuEmsRUsoyG83frY4?x=1")).toEqual({ placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4", name: "Toko Candy" }));
+  it("tautan hasil alihan pendek: ftid + nama dari q", () =>
+    expect(parseMapsUrl("https://maps.google.com?q=2QW3+6G4+TOKO+KOSMETIK+CANDY,+Jl.+Raya&ftid=0x2e68c3c3f4eb2bfd:0xfcd4e252defca48f&g_st=ic")).toMatchObject({ name: "TOKO KOSMETIK CANDY", placeId: expect.stringMatching(/^ChIJ/) }));
   it("menerima Place ID mentah", () => expect(parseMapsUrl("ChIJN1t_tDeuEmsRUsoyG83frY4").placeId).toBe("ChIJN1t_tDeuEmsRUsoyG83frY4"));
   it("tanpa data -> null", () => expect(parseMapsUrl("https://www.google.com/maps").placeId).toBeNull());
   it("allowlist host", () => {
     expect(mapsHostKind("https://maps.app.goo.gl/abc")).toBe("short");
     expect(mapsHostKind("https://www.google.com/maps/place/x")).toBe("long");
+    expect(mapsHostKind("https://maps.google.com?q=x&ftid=0x1:0x2")).toBe("long");
     expect(mapsHostKind("https://evil.example/maps/place/x")).toBeNull();
     expect(mapsHostKind("http://maps.app.goo.gl/abc")).toBeNull();
     expect(mapsHostKind("https://www.google.com/search?q=1")).toBeNull();
@@ -89,5 +92,23 @@ describe("alias login", () => {
     expect(loginSchema.safeParse({ login: "K7X9Q2", pin: "123456" }).success).toBe(true);
     expect(loginSchema.safeParse({ login: "candy-kosmetik", pin: "123456" }).success).toBe(true);
     expect(loginSchema.safeParse({ login: "candy kosmetik", pin: "123456" }).success).toBe(false);
+  });
+});
+
+describe("penanganan masukan", () => {
+  it("Selesai wajib catatan", () => {
+    expect(feedbackUpdateSchema.safeParse({ status: "selesai" }).success).toBe(false);
+    expect(feedbackUpdateSchema.safeParse({ status: "selesai", note: "Sudah ditangani" }).success).toBe(true);
+    expect(feedbackUpdateSchema.safeParse({ status: "diproses" }).success).toBe(true);
+  });
+  it("tanpa perubahan ditolak; kategori harus dari daftar", () => {
+    expect(feedbackUpdateSchema.safeParse({}).success).toBe(false);
+    expect(feedbackUpdateSchema.safeParse({ category: "Waktu tunggu" }).success).toBe(true);
+    expect(feedbackUpdateSchema.safeParse({ category: "Ngawur" }).success).toBe(false);
+  });
+  it("ubah PIN: 6 angka dan harus berbeda", () => {
+    expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "654321" }).success).toBe(true);
+    expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "123456" }).success).toBe(false);
+    expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "12ab56" }).success).toBe(false);
   });
 });

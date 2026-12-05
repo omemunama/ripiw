@@ -1,22 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import type { AdminCardDto, FeedbackStatus } from "@ripiw/shared";
-import { ApiError, api, type Batch } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AdminCardDto, AnalyticsRange } from "@ripiw/shared";
+import { ApiError, api, type Batch, type TelegramStatus } from "./api";
 import { download, fmtDate, pageUrl, qrSvg } from "./lib";
 import { Analytics } from "./Analytics";
-import { Inbox } from "./Inbox";
+import { Inbox, type FeedbackOps } from "./Feedback";
 import { CardPanel } from "./CardPanel";
 
 const nf = new Intl.NumberFormat("id-ID");
 
 // ---------------- Daftar kartu ----------------
 export function AdminCards() {
-  const [summary, setSummary] = useState<{ total: number; unclaimed: number; active: number; pro: number } | null>(null);
   const [status, setStatus] = useState<"" | "active" | "unclaimed">("");
   const [q, setQ] = useState("");
   const [data, setData] = useState<{ total: number; items: AdminCardDto[] } | null>(null);
   const [error, setError] = useState("");
 
-  useEffect(() => { api.adminSummary().then(setSummary, () => {}); }, []);
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
@@ -28,14 +26,6 @@ export function AdminCards() {
 
   return (
     <>
-      {summary && (
-        <div className="tiles">
-          <div className="tile"><div className="n">{nf.format(summary.total)}</div><div className="l">Total kartu</div></div>
-          <div className="tile"><div className="n">{nf.format(summary.active)}</div><div className="l">Aktif</div></div>
-          <div className="tile"><div className="n">{nf.format(summary.unclaimed)}</div><div className="l">Belum diaktivasi</div></div>
-          <div className="tile"><div className="n">{nf.format(summary.pro)}</div><div className="l">Pro</div></div>
-        </div>
-      )}
       <div className="chips">
         {([["", "Semua"], ["active", "Aktif"], ["unclaimed", "Belum aktif"]] as const).map(([v, l]) => (
           <button key={v} className={status === v ? "chip on" : "chip"} onClick={() => setStatus(v)}>{l}</button>
@@ -43,7 +33,7 @@ export function AdminCards() {
       </div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari kode, nama login, tempat, atau pemilik" style={{ marginBottom: 12 }} />
       {error && <p className="err">{error}</p>}
-      {data?.items.length === 0 && <div className="card"><b>Tidak ada kartu.</b><p className="mut">Buat batch di tab Batch.</p></div>}
+      {data?.items.length === 0 && <div className="card"><b>Tidak ada kartu.</b><span className="mut">Buat batch di Pengaturan.</span></div>}
       {data?.items.map((c) => (
         <a key={c.code} href={`#/admin/card/${c.code}`} className="card unit">
           <div className="grow">
@@ -56,7 +46,7 @@ export function AdminCards() {
           <span className={c.plan === "pro" ? "badge pro" : "badge"}>{c.plan === "pro" ? "Pro" : "Free"}</span>
         </a>
       ))}
-      {data && <p className="mut">{data.items.length} dari {data.total} kartu</p>}
+      {data && <p className="mut sm">{data.items.length} dari {data.total} kartu</p>}
     </>
   );
 }
@@ -135,8 +125,14 @@ export function AdminCardDetail({ code }: { code: string }) {
   }, [code]);
   useEffect(() => { void reload(); }, [reload]);
 
-  const loadFb = useCallback((status: FeedbackStatus | "") => api.adminFeedback(code, status), [code]);
-  const loadAn = useCallback((range: Parameters<typeof api.adminAnalytics>[0]) => api.adminAnalytics(range, code), [code]);
+  const ops = useMemo<FeedbackOps>(() => ({
+    base: "#/admin/feedback",
+    list: () => api.adminFeedback(code),
+    get: api.adminFeedbackOne,
+    update: api.updateAdminFeedback,
+  }), [code]);
+  const loadAn = useCallback((range: AnalyticsRange) => api.adminAnalytics(range, code), [code]);
+  const loadStats = useCallback((range: AnalyticsRange) => api.adminStats(range, code), [code]);
 
   if (error) return <p className="err">{error} <a href="#/admin">Kembali</a></p>;
   if (!info) return <p className="mut">Memuat…</p>;
@@ -150,8 +146,8 @@ export function AdminCardDetail({ code }: { code: string }) {
 
   return (
     <>
-      <a href="#/admin" className="mut">← Semua kartu</a>
-      <div className="card" style={{ marginTop: 8 }}>
+      <a href="#/admin" className="mut">← Beranda</a>
+      <div className="card">
         <div className="row">
           <div className="grow">
             <b>{c.name ?? "Belum diaktivasi"}</b>
@@ -169,6 +165,7 @@ export function AdminCardDetail({ code }: { code: string }) {
             <tr><td>Diaktivasi</td><td>{c.activatedAt ? fmtDate(c.activatedAt) : "-"}</td></tr>
             <tr><td>Pro sampai</td><td>{c.proUntil ? fmtDate(c.proUntil) : "-"}</td></tr>
             <tr><td>Batch</td><td>{c.batchId ?? "-"}</td></tr>
+            <tr><td>Telegram</td><td>{c.tgConnected ? "Terhubung" : "Belum"}</td></tr>
             <tr><td>PIN</td><td>{c.hasPin ? "Ada" : "Belum ada"}{c.lockedUntil && c.lockedUntil > Date.now() / 1000 ? " (terkunci)" : ""}</td></tr>
           </tbody>
         </table>
@@ -210,10 +207,68 @@ export function AdminCardDetail({ code }: { code: string }) {
         </div>
       )}
 
-      <Analytics title="Analitik kartu" load={loadAn} />
-      <div style={{ height: 12 }} />
-      <Inbox title="Masukan kartu" load={loadFb} setStatus={(id, st) => api.adminSetFeedbackStatus(id, st)} />
+      <Analytics title="Analitik kartu" loadAnalytics={loadAn} loadStats={loadStats} />
+      <Inbox title="Masukan kartu" ops={ops} />
       <CardPanel slug={c.code} />
+    </>
+  );
+}
+
+// ---------------- Pengaturan admin ----------------
+export function AdminSettings({ email, onLogout }: { email: string; onLogout: () => void }) {
+  const [tg, setTg] = useState<TelegramStatus | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api.adminTelegram().then(setTg, () => setTg(null)), []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function setup() {
+    setBusy(true); setMsg(null);
+    try { await api.adminTelegramSetup(); setMsg({ ok: true, text: "Webhook Telegram terdaftar." }); await load(); }
+    catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : "Gagal mendaftarkan webhook" }); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <>
+      <h1 className="pg">Pengaturan</h1>
+      <section className="sec">
+        <h2>Layanan</h2>
+        <div className="card">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span>Analisis AI (Workers AI)</span>
+            {tg && <span className={`badge ${tg.aiBound ? "b-ok" : "b-err"}`}>{tg.aiBound ? "Aktif" : "Tidak terpasang"}</span>}
+          </div>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span>Bot Telegram{tg?.bot ? ` (@${tg.bot})` : ""}</span>
+            {tg && <span className={`badge ${tg.configured ? "b-ok" : "b-warn"}`}>{tg.configured ? "Rahasia terpasang" : "Belum diatur"}</span>}
+          </div>
+          {tg?.configured ? (
+            <>
+              <span className="mut sm">Webhook: {tg.webhook?.url ? tg.webhook.url : "belum terdaftar"}{tg.webhook?.lastError ? ` · galat terakhir: ${tg.webhook.lastError}` : ""}</span>
+              <button className="sec" onClick={() => void setup()} disabled={busy}>{tg.webhook?.url ? "Daftarkan ulang webhook" : "Daftarkan webhook"}</button>
+            </>
+          ) : (
+            <ol className="mut">
+              <li>Di Telegram, buka <b>@BotFather</b>, kirim <b>/newbot</b>, dan ikuti petunjuknya. Simpan token dan username bot.</li>
+              <li>Atur tiga rahasia: <b>TELEGRAM_BOT_TOKEN</b>, <b>TELEGRAM_BOT_USERNAME</b> (tanpa @), dan <b>TELEGRAM_WEBHOOK_SECRET</b> (teks acak), dengan <b>wrangler secret put</b>.</li>
+              <li>Muat ulang halaman ini lalu tekan <b>Daftarkan webhook</b>.</li>
+            </ol>
+          )}
+          {msg && <p className={msg.ok ? "ok" : "err"} style={{ margin: 0 }}>{msg.text}</p>}
+        </div>
+      </section>
+      <section className="sec">
+        <h2>Batch kartu</h2>
+        <AdminBatch />
+      </section>
+      <section className="sec">
+        <h2>Akun admin</h2>
+        <div className="card">
+          <span className="mut">{email}</span>
+          <button className="danger block" onClick={onLogout}>Keluar</button>
+        </div>
+      </section>
     </>
   );
 }
