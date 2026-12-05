@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PIN_LENGTH, type CardDto, type NotifyPrefs } from "@ripiw/shared";
+import { PIN_LENGTH, PLAN_LIMITS, PRO_PRICE_IDR, type CardDto, type NotifyPrefs } from "@ripiw/shared";
 import { ApiError, api, type CardFull } from "./api";
 import { fmtDate, pageUrl, processLogo } from "./lib";
 import { CardPanel } from "./CardPanel";
@@ -21,7 +21,10 @@ function useRunner(onChange: () => Promise<void>) {
 }
 
 export function Settings({ card, onChange, onLogout }: { card: CardFull; onChange: () => Promise<void>; onLogout: () => void }) {
-  const proActive = card.plan === "pro" && (card.proUntil ?? 0) > Date.now() / 1000;
+  const proActive = card.effectivePlan === "pro";
+  const expired = !proActive && card.plan === "pro" && !!card.proUntil;
+  const daysLeft = proActive ? Math.max(0, Math.ceil((card.proUntil! - Date.now() / 1000) / 86400)) : 0;
+  const { used, limit } = card.ai;
   const [manage, setManage] = useState(false);
   return (
     <>
@@ -32,12 +35,30 @@ export function Settings({ card, onChange, onLogout }: { card: CardFull; onChang
         <div className="card">
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div>
-              <div className="row" style={{ gap: 8 }}><b>Paket {proActive ? "Pro" : "Free"}</b><span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Aktif" : "Gratis"}</span></div>
-              <span className="mut sm tnum">{proActive ? `Berlaku hingga ${fmtDate(card.proUntil!)}` : "Riwayat masukan 7 hari terakhir"}</span>
+              <div className="row" style={{ gap: 8 }}>
+                <b>Paket {proActive ? "Pro" : "Free"}</b>
+                <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? (card.trial ? "Uji coba gratis" : "Aktif") : expired ? "Berakhir" : "Gratis"}</span>
+              </div>
+              <span className="mut sm tnum">
+                {proActive ? `Berlaku hingga ${fmtDate(card.proUntil!)} (${daysLeft} hari lagi)`
+                  : expired ? `Pro berakhir ${fmtDate(card.proUntil!)}` : `Riwayat masukan ${PLAN_LIMITS.free.historyDays} hari terakhir`}
+              </span>
             </div>
-            <button className="sec" onClick={() => setManage(!manage)}>Kelola</button>
+            <button className="sec" onClick={() => setManage(!manage)}>{proActive && !card.trial ? "Kelola" : "Upgrade"}</button>
           </div>
-          {manage && <p className="hint" style={{ margin: 0 }}>Perpanjangan dan peningkatan paket diproses admin ripiw.id. Hubungi admin untuk tagihan, lalu kirim bukti transfer; masa aktif diperbarui setelah dikonfirmasi.</p>}
+          <div>
+            <div className="row" style={{ justifyContent: "space-between" }}><span className="sm">Analisis AI bulan ini</span><span className="sm tnum" style={{ fontWeight: 600 }}>{used}/{limit}</span></div>
+            <progress value={Math.min(used, limit)} max={limit} style={{ width: "100%" }} />
+            {used >= limit && <span className="hint" style={{ margin: 0 }}>Kuota habis. Masukan baru tetap masuk, tetapi tanpa ringkasan AI sampai bulan depan{proActive ? "" : " atau upgrade ke Pro"}.</span>}
+          </div>
+          {!proActive && (
+            <ul className="mut sm" style={{ margin: 0, paddingLeft: 18 }}>
+              <li>Pro: riwayat masukan tanpa batas, analisis AI hingga {PLAN_LIMITS.pro.aiPerMonth}/bulan</li>
+              <li>Pro: laporan AI mingguan &amp; bulanan, notifikasi semua masukan, statistik 30 hari dan semua waktu</li>
+            </ul>
+          )}
+          {proActive && card.trial && daysLeft <= 14 && <p className="hint" style={{ margin: 0 }}>Uji coba Pro segera berakhir. Setelah itu akun kembali ke paket Free (data tidak dihapus; masukan lama tersimpan dan terlihat lagi saat Pro aktif).</p>}
+          {manage && <p className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")}/bulan. Peningkatan dan perpanjangan diproses admin ripiw.id: hubungi admin untuk tagihan, lalu kirim bukti transfer; masa aktif diperbarui setelah dikonfirmasi.</p>}
           {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
         </div>
       </section>
@@ -143,11 +164,11 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
   );
 }
 
-const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string }[] = [
+const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
   { key: "high", title: "Keluhan prioritas tinggi saja", sub: "Kirim pesan instan jika ada keluhan mendesak" },
-  { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
-  { key: "weekly", title: "Laporan AI mingguan", sub: "Setiap Senin pukul 08:00 WIB" },
-  { key: "monthly", title: "Laporan AI bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB" },
+  { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk", pro: true },
+  { key: "weekly", title: "Laporan AI mingguan", sub: "Setiap Senin pukul 08:00 WIB", pro: true },
+  { key: "monthly", title: "Laporan AI bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB", pro: true },
 ];
 
 function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
@@ -195,19 +216,22 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
           </div>
         ) : (
           <>
-            <span className="mut">Terima keluhan penting dan laporan AI langsung di Telegram. Gratis.</span>
+            <span className="mut">Terima keluhan penting langsung di Telegram. Laporan AI dan notifikasi semua masukan tersedia di Pro.</span>
             <button className="block" onClick={() => void connect()}><Icon n="send" size={18} />{waiting ? "Menunggu Start di Telegram…" : "Hubungkan Telegram"}</button>
           </>
         )}
         {note && <p className={note.ok ? "ok" : "err"} style={{ margin: 0 }}>{note.text}</p>}
 
         <div className="divider" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {TOGGLES.map((t) => (
-            <label key={t.key} className="switch">
-              <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
-              <input type="checkbox" checked={card.notify[t.key]} disabled={busy} onChange={(e) => void run(() => api.setNotify({ [t.key]: e.target.checked }), "")} />
-            </label>
-          ))}
+          {TOGGLES.map((t) => {
+            const locked = !!t.pro && card.effectivePlan !== "pro";
+            return (
+              <label key={t.key} className="switch" style={locked ? { opacity: 0.6 } : undefined}>
+                <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}{locked && <span className="badge b-sec" style={{ marginLeft: 6 }}>Pro</span>}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
+                <input type="checkbox" checked={!locked && card.notify[t.key]} disabled={busy || locked} onChange={(e) => void run(() => api.setNotify({ [t.key]: e.target.checked }), "")} />
+              </label>
+            );
+          })}
         </div>
         {errors.form && <p className="err" style={{ margin: 0 }}>{errors.form}</p>}
         {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}

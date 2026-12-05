@@ -4,7 +4,7 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
+  PLAN_LIMITS, isProActive, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
@@ -12,10 +12,11 @@ import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoo
 import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
 import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedback } from "./data/inbox";
+import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
 import { generateReport, latestReport, type Period as ReportPeriod } from "./data/reports";
 import {
   adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, disconnectTelegram, getUnitByLogin, getUnitBySlug,
-  listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto,
+  listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto, cardDto,
   updateSettings, verifyPin,
 } from "./data/units";
 import { notifyReport } from "./notify";
@@ -171,7 +172,7 @@ card.post("/login", async (c) => {
   setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
     httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
   });
-  return c.json(toCardDto(unit));
+  return c.json(await cardDto(dbOf(c), unit));
 });
 
 card.post("/logout", (c) => {
@@ -195,7 +196,7 @@ card.use("*", async (c, next) => {
 
 card.get("/", async (c) => {
   const u = c.get("card");
-  return c.json({ ...toCardDto(u), telegramAvailable: telegramReady(c.env), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
+  return c.json({ ...(await cardDto(dbOf(c), u)), telegramAvailable: telegramReady(c.env), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
     placeName: p.placeName, startedAt: p.startedAt, endedAt: p.endedAt,
   })) });
 });
@@ -218,8 +219,12 @@ card.patch("/notify", async (c) => {
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
   const db = dbOf(c);
   const unit = c.get("card");
+  const lim = PLAN_LIMITS[planOf(unit)];
+  if ((parsed.data.all && !lim.notifyAll) || ((parsed.data.weekly || parsed.data.monthly) && !lim.reports)) {
+    return c.json({ errors: { form: "Fitur ini khusus paket Pro." }, locked: true }, 403);
+  }
   await setNotify(db, unit.id, parsed.data);
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 card.get("/telegram/link", async (c) => {
@@ -231,7 +236,7 @@ card.delete("/telegram", async (c) => {
   const db = dbOf(c);
   const unit = c.get("card");
   await disconnectTelegram(db, unit.id);
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 card.post("/telegram/test", async (c) => {
@@ -262,7 +267,7 @@ card.patch("/", async (c) => {
   } catch {
     return c.json({ errors: { alias: "Nama login sudah dipakai" } }, 409); // balapan dengan unique index
   }
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 // Ganti tempat: wajib PIN lagi. Riwayat tempat lama tersimpan.
@@ -277,7 +282,7 @@ card.post("/place", async (c) => {
   const place = await resolvePlace(parsed.data.mapsUrl);
   if (!place.ok) return c.json({ errors: { mapsUrl: place.error } }, 400);
   await applyPlace(db, unit, place);
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as const;
@@ -293,7 +298,7 @@ card.put("/logo", async (c) => {
   const db = dbOf(c);
   await setLogoKey(db, unit.id, key);
   if (unit.logoKey) c.executionCtx.waitUntil(c.env.LOGOS.delete(unit.logoKey));
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 card.delete("/logo", async (c) => {
@@ -301,7 +306,7 @@ card.delete("/logo", async (c) => {
   const db = dbOf(c);
   if (unit.logoKey) c.executionCtx.waitUntil(c.env.LOGOS.delete(unit.logoKey));
   await setLogoKey(db, unit.id, null);
-  return c.json(toCardDto((await getUnitBySlug(db, unit.slug))!));
+  return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 
 /** period=current (default): hanya sejak tempat saat ini; period=all: termasuk tempat sebelumnya. */
@@ -330,6 +335,10 @@ card.patch("/feedback/:id", async (c) => {
   return f ? c.json(f) : c.json({ error: "not_found" }, 404);
 });
 
+/** Rentang statistik merchant: paket Free dibatasi 7 hari (rentang lain terkunci). */
+const cardRange = (c: Context<AppEnv>): AnalyticsRange =>
+  PLAN_LIMITS[planOf(c.get("card"))].rangeDays ? "7d" : pickRange(c.req.query("range"));
+
 const DAY = 86400;
 /** Awal jendela statistik: sesuai rentang, tetapi tidak lebih awal dari tempat saat ini. */
 const statsFrom = (range: AnalyticsRange, since: number | null) => {
@@ -338,7 +347,7 @@ const statsFrom = (range: AnalyticsRange, since: number | null) => {
 };
 
 card.get("/stats", async (c) =>
-  c.json(await feedbackStats(dbOf(c), { unitId: c.get("card").id, from: statsFrom(pickRange(c.req.query("range")), await sinceFor(c)) })));
+  c.json(await feedbackStats(dbOf(c), { unitId: c.get("card").id, from: statsFrom(cardRange(c), await sinceFor(c)) })));
 
 // Beranda: semua data dalam satu panggilan.
 card.get("/home", async (c) => {
@@ -348,7 +357,7 @@ card.get("/home", async (c) => {
   const [an, stats, report, recent] = await Promise.all([
     analytics(db, "7d", { unitId: u.id, since }),
     feedbackStats(db, { unitId: u.id, from: statsFrom("7d", since) }),
-    latestReport(db, u.id, "weekly"),
+    isProActive(u) ? latestReport(db, u.id, "weekly") : Promise.resolve(null),
     listFeedback(db, { unitId: u.id, since, limit: 3, order: "recent" }),
   ]);
   return c.json({ analytics: an, stats, report, recent });
@@ -359,6 +368,7 @@ const pickPeriod = (v: string): ReportPeriod | null => (v === "weekly" || v === 
 card.get("/reports/:period", async (c) => {
   const p = pickPeriod(c.req.param("period"));
   if (!p) return c.json({ error: "not_found" }, 404);
+  if (!isProActive(c.get("card"))) return c.json(null);
   return c.json(await latestReport(dbOf(c), c.get("card").id, p));
 });
 
@@ -368,6 +378,7 @@ card.post("/reports/:period", async (c) => {
   if (!p) return c.json({ error: "not_found" }, 404);
   const db = dbOf(c);
   const unit = c.get("card");
+  if (!isProActive(unit)) return c.json({ errors: { form: "Laporan AI khusus paket Pro." }, locked: true }, 403);
   const r = await generateReport(c.env, db, unit, p, "manual");
   if (!r.ok) return c.json({ errors: { form: r.error } }, 422);
   if (r.created && unit.tgChatId && (p === "weekly" ? unit.notifyWeekly : unit.notifyMonthly)) {
@@ -377,7 +388,7 @@ card.post("/reports/:period", async (c) => {
 });
 
 card.get("/analytics", async (c) =>
-  c.json(await analytics(dbOf(c), pickRange(c.req.query("range")), { unitId: c.get("card").id, since: await sinceFor(c) })));
+  c.json(await analytics(dbOf(c), cardRange(c), { unitId: c.get("card").id, since: await sinceFor(c) })));
 
 api.route("/card", card);
 
@@ -410,7 +421,8 @@ admin.get("/cards/:code", async (c) => {
   const unit = await getUnitBySlug(db, c.req.param("code"));
   if (!unit) return c.json({ error: "not_found" }, 404);
   const found = (await listCardsAdmin(db, { q: unit.slug, limit: 5 })).items.find((i) => i.code === unit.slug);
-  return c.json({ card: found, places: await listPlaceHistory(db, unit.id) });
+  const card = found && { ...found, ai: { used: await aiUsedThisMonth(db, unit.id), limit: found.ai.limit } };
+  return c.json({ card, places: await listPlaceHistory(db, unit.id) });
 });
 
 admin.post("/cards/:code/paid", async (c) => {
@@ -505,6 +517,12 @@ admin.post("/telegram/setup", async (c) => {
   if (!telegramReady(c.env)) return c.json({ errors: { form: "Rahasia Telegram belum diatur" } }, 409);
   const r = await setTelegramWebhook(c.env, new URL(c.req.url).origin);
   return r.ok ? c.json({ ok: true }) : c.json({ errors: { form: r.description ?? "Gagal mendaftarkan webhook" } }, 502);
+});
+
+// Pemakaian AI bulan ini (total, per jenis, kartu terbanyak). ?month=YYYY-MM untuk bulan lain.
+admin.get("/ai-usage", async (c) => {
+  const m = c.req.query("month");
+  return c.json(await adminAiUsage(dbOf(c), m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : undefined));
 });
 
 admin.get("/analytics", async (c) => {

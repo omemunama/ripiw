@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -110,5 +110,21 @@ describe("penanganan masukan", () => {
     expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "654321" }).success).toBe(true);
     expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "123456" }).success).toBe(false);
     expect(changePinSchema.safeParse({ currentPin: "123456", newPin: "12ab56" }).success).toBe(false);
+  });
+});
+
+describe("paket Free/Pro", () => {
+  const now = 1_000_000;
+  it("Pro hanya aktif sebelum proUntil", () => {
+    expect(isProActive({ plan: "pro", proUntil: now + 10 }, now)).toBe(true);
+    expect(isProActive({ plan: "pro", proUntil: now - 1 }, now)).toBe(false);
+    expect(isProActive({ plan: "pro", proUntil: null }, now)).toBe(false);
+    expect(isProActive({ plan: "free", proUntil: now + 10 }, now)).toBe(false);
+  });
+  it("batas per paket", () => {
+    expect(planOf({ plan: "pro", proUntil: now - 1 }, now)).toBe("free");
+    expect(PLAN_LIMITS.free.aiPerMonth).toBeLessThan(PLAN_LIMITS.pro.aiPerMonth);
+    expect(PLAN_LIMITS.free.reports).toBe(false);
+    expect(PLAN_LIMITS.pro.reports).toBe(true);
   });
 });

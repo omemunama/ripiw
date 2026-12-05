@@ -127,7 +127,7 @@ export function App() {
         {active === "feedback" && (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
           : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />)}
-        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight />}
+        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight pro={card.effectivePlan === "pro"} />}
         {active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} />}
       </Shell>
     );

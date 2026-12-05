@@ -209,6 +209,12 @@ export type CardDto = {
   logoVersion: number;
   plan: "free" | "pro";
   proUntil: number | null;
+  /** Pro berasal dari uji coba gratis (belum pernah dibayar). */
+  trial: boolean;
+  /** Paket efektif saat ini (Pro yang sudah kedaluwarsa = free). */
+  effectivePlan: PlanKey;
+  /** Pemakaian analisis AI bulan ini dan batasnya. */
+  ai: { used: number; limit: number };
   active: boolean;
   activatedAt: number | null;
   /** Telegram sudah terhubung (chat_id tersimpan). */
@@ -264,6 +270,34 @@ export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
 /** Riwayat masukan paket Free dibatasi 7 hari (FR-10). */
 export const FREE_FEEDBACK_DAYS = 7;
+
+/** Pro gratis untuk kartu yang baru diaktivasi. */
+export const TRIAL_MONTHS = 3;
+/** Harga acuan (rupiah) untuk teks di aplikasi; penagihan tetap manual lewat admin. */
+export const PRO_PRICE_IDR = 15000;
+
+/**
+ * Batas per paket. Halaman pelanggan (scan, review, form masukan) TIDAK pernah dibatasi:
+ * kartu tercetak harus selalu berfungsi dan tidak boleh menahan pelanggan dari Google.
+ * aiPerMonth: jumlah analisis masukan oleh AI per bulan kalender WIB (masukan tetap tersimpan walau tanpa analisis).
+ */
+export const PLAN_LIMITS = {
+  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 15, reports: false, notifyAll: false, rangeDays: 7 },
+  pro: { historyDays: null as number | null, aiPerMonth: 300, reports: true, notifyAll: true, rangeDays: null as number | null },
+} as const;
+export type PlanKey = keyof typeof PLAN_LIMITS;
+
+export type AiUsageDto = {
+  month: string;
+  totals: { calls: number; fails: number; tokensIn: number; tokensOut: number; units: number };
+  byKind: { feedback: number; report: number };
+  top: { code: string; name: string | null; plan: PlanKey; calls: number; fails: number; tokensIn: number; tokensOut: number }[];
+};
+
+/** Pro hanya bila plan "pro" dan belum lewat masa berlakunya. */
+export const isProActive = (u: { plan: string; proUntil: number | null }, nowSec = Math.floor(Date.now() / 1000)) =>
+  u.plan === "pro" && (u.proUntil ?? 0) >= nowSec;
+export const planOf = (u: { plan: string; proUntil: number | null }, nowSec?: number): PlanKey => (isProActive(u, nowSec) ? "pro" : "free");
 
 export type FeedbackDto = {
   id: string;

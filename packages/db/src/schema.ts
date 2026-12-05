@@ -38,6 +38,7 @@ export const units = sqliteTable(
     logoKey: text("logo_key"), // kunci objek di R2
     plan: text("plan", { enum: ["free", "pro"] }).notNull().default("free"),
     proUntil: integer("pro_until"), // epoch detik; diisi admin saat menandai lunas
+    trial: integer("trial", { mode: "boolean" }).notNull().default(false), // Pro dari uji coba (belum dibayar)
     active: integer("active", { mode: "boolean" }).notNull().default(true), // admin dapat menonaktifkan
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lockedUntil: integer("locked_until"),
@@ -157,4 +158,19 @@ export const aiReports = sqliteTable(
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [uniqueIndex("ai_reports_unique").on(t.unitId, t.period, t.periodStart)],
+);
+
+/** Penghitung pemakaian AI per kartu per bulan (month = YYYY-MM, WIB). kind: analisis masukan atau laporan. */
+export const aiUsage = sqliteTable(
+  "ai_usage",
+  {
+    unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    kind: text("kind", { enum: ["feedback", "report"] }).notNull(),
+    calls: integer("calls").notNull().default(0),
+    fails: integer("fails").notNull().default(0),
+    tokensIn: integer("tokens_in").notNull().default(0),
+    tokensOut: integer("tokens_out").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.unitId, t.month, t.kind] })],
 );

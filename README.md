@@ -10,6 +10,20 @@ Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D
 
 PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 30 menit. Pembayaran Pro manual (admin menandai lunas).
 
+## Paket Free dan Pro
+
+Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gratis 3 bulan** (`units.trial`). Pro Rp15.000/bulan, ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):
+
+| | Free | Pro |
+|---|---|---|
+| Riwayat masukan | 7 hari | tanpa batas |
+| Analisis AI per masukan | 15/bulan | 300/bulan |
+| Statistik | 7 hari | 7 hari, 30 hari, semua waktu |
+| Laporan AI mingguan/bulanan | tidak | ya |
+| Telegram | keluhan prioritas tinggi | + semua masukan, laporan |
+
+Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Masukan di atas kuota AI tetap tersimpan, hanya tanpa ringkasan. Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
+
 ## Struktur
 - `apps/worker` — Hono di Workers: halaman pelanggan (`/{kode}`), aktivasi, API (`/api/card/*`, `/api/admin/*`), penyaji PWA
 - `apps/merchant` — PWA (Vite + React): login kode+PIN, dasbor kartu, halaman admin

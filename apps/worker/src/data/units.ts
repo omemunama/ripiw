@@ -3,8 +3,9 @@
 import { and, count, desc, eq, getTableColumns, gt, like, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS, generateCode, generatePin, type AdminCardDto, type CardDto, type Source,
+  MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS, PLAN_LIMITS, TRIAL_MONTHS, generateCode, generatePin, planOf, type AdminCardDto, type CardDto, type Source,
 } from "@ripiw/shared";
+import { aiUsedThisMonth } from "./usage";
 import { hashPin, makeHmac, pepper, randomBytes, timingSafeEqual } from "../crypto";
 import type { Bindings, Unit } from "../env";
 
@@ -12,13 +13,24 @@ const { units, events, dailyStats, feedback, cardPlaces } = schema;
 export type PublicUnit = Unit;
 
 const nowSec = () => Math.floor(Date.now() / 1000);
+const addMonths = (sec: number, months: number) => {
+  const d = new Date(sec * 1000);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return Math.floor(d.getTime() / 1000);
+};
 
-export const toCardDto = (u: Unit): CardDto => ({
+export const toCardDto = (u: Unit, aiUsed = 0): CardDto => ({
   code: u.slug, alias: u.alias, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
   waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
+  trial: u.trial, effectivePlan: planOf(u), ai: { used: aiUsed, limit: PLAN_LIMITS[planOf(u)].aiPerMonth },
   active: u.active, activatedAt: u.activatedAt, tgConnected: !!u.tgChatId,
   notify: { high: u.notifyHigh, all: u.notifyAll, weekly: u.notifyWeekly, monthly: u.notifyMonthly },
 });
+
+/** CardDto lengkap dengan pemakaian AI bulan ini. */
+export async function cardDto(db: Db, u: Unit): Promise<CardDto> {
+  return toCardDto(u, await aiUsedThisMonth(db, u.id));
+}
 
 // ---- Publik ----
 /** Kartu menurut kode (status apa pun). Null bila tidak ada. */
@@ -83,6 +95,8 @@ export async function applyPlace(
     db.update(units).set({
       status: "active", name, placeId: place.placeId, googleReviewUrl: place.reviewUrl,
       activatedAt: unit.activatedAt ?? now, updatedAt: now,
+      // Aktivasi pertama: Pro gratis selama masa uji coba (tidak diberikan lagi saat ganti tempat).
+      ...(unit.activatedAt ? {} : { plan: "pro" as const, trial: true, proUntil: addMonths(now, TRIAL_MONTHS) }),
       ...(extra.merchantName ? { merchantName: extra.merchantName } : {}),
       ...(extra.waNumber ? { waNumber: extra.waNumber } : {}),
     }).where(eq(units.id, unit.id)),
@@ -239,10 +253,8 @@ export async function adminSummary(db: Db) {
 export async function markPaid(db: Db, unit: Unit, months: number) {
   const now = nowSec();
   const base = unit.plan === "pro" && (unit.proUntil ?? 0) > now ? unit.proUntil! : now;
-  const d = new Date(base * 1000);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  const proUntil = Math.floor(d.getTime() / 1000);
-  await db.update(units).set({ plan: "pro", proUntil, updatedAt: now }).where(eq(units.id, unit.id));
+  const proUntil = addMonths(base, months);
+  await db.update(units).set({ plan: "pro", proUntil, trial: false, updatedAt: now }).where(eq(units.id, unit.id));
   return proUntil;
 }
 

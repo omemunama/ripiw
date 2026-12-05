@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AdminCardDto, AnalyticsRange } from "@ripiw/shared";
+import type { AdminCardDto, AiUsageDto, AnalyticsRange } from "@ripiw/shared";
 import { ApiError, api, type Batch, type TelegramStatus } from "./api";
 import { download, fmtDate, pageUrl, qrSvg } from "./lib";
 import { Analytics } from "./Analytics";
@@ -43,7 +43,7 @@ export function AdminCards() {
           </div>
           {!c.active && <span className="badge off">Nonaktif</span>}
           {c.lockedUntil && c.lockedUntil > Date.now() / 1000 && <span className="badge off">Terkunci</span>}
-          <span className={c.plan === "pro" ? "badge pro" : "badge"}>{c.plan === "pro" ? "Pro" : "Free"}</span>
+          <span className={c.effectivePlan === "pro" ? "badge pro" : "badge"}>{c.effectivePlan === "pro" ? (c.trial ? "Pro (uji)" : "Pro") : "Free"}</span>
         </a>
       ))}
       {data && <p className="mut sm">{data.items.length} dari {data.total} kartu</p>}
@@ -137,7 +137,7 @@ export function AdminCardDetail({ code }: { code: string }) {
   if (error) return <p className="err">{error} <a href="#/admin">Kembali</a></p>;
   if (!info) return <p className="mut">Memuat…</p>;
   const c = info.card;
-  const proActive = c.plan === "pro" && (c.proUntil ?? 0) > Date.now() / 1000;
+  const proActive = c.effectivePlan === "pro";
 
   async function act(fn: () => Promise<unknown>, ok: string) {
     setMsg(""); setError("");
@@ -153,7 +153,7 @@ export function AdminCardDetail({ code }: { code: string }) {
             <b>{c.name ?? "Belum diaktivasi"}</b>
             <div className="mut">{pageUrl(c.code)}</div>
           </div>
-          <span className={proActive ? "badge pro" : "badge"}>{proActive ? "Pro" : "Free"}</span>
+          <span className={proActive ? "badge pro" : "badge"}>{proActive ? (c.trial ? "Pro (uji coba)" : "Pro") : "Free"}</span>
         </div>
         <table className="tbl kv">
           <tbody>
@@ -164,6 +164,7 @@ export function AdminCardDetail({ code }: { code: string }) {
             <tr><td>Place ID</td><td style={{ wordBreak: "break-all" }}>{c.placeId ?? "-"}</td></tr>
             <tr><td>Diaktivasi</td><td>{c.activatedAt ? fmtDate(c.activatedAt) : "-"}</td></tr>
             <tr><td>Pro sampai</td><td>{c.proUntil ? fmtDate(c.proUntil) : "-"}</td></tr>
+            <tr><td>Analisis AI bulan ini</td><td>{c.ai.used} / {c.ai.limit}</td></tr>
             <tr><td>Batch</td><td>{c.batchId ?? "-"}</td></tr>
             <tr><td>Telegram</td><td>{c.tgConnected ? "Terhubung" : "Belum"}</td></tr>
             <tr><td>PIN</td><td>{c.hasPin ? "Ada" : "Belum ada"}{c.lockedUntil && c.lockedUntil > Date.now() / 1000 ? " (terkunci)" : ""}</td></tr>
@@ -176,7 +177,7 @@ export function AdminCardDetail({ code }: { code: string }) {
         <label htmlFor="mo">Tandai lunas</label>
         <div className="row">
           <select id="mo" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-            <option value={6}>6 bulan</option><option value={12}>12 bulan</option>
+            <option value={1}>1 bulan</option><option value={3}>3 bulan</option><option value={6}>6 bulan</option><option value={12}>12 bulan</option>
           </select>
           <button onClick={() => void act(() => api.adminPaid(c.code, months), `Pro diperpanjang ${months} bulan.`)}>Tandai lunas</button>
         </div>
@@ -215,6 +216,41 @@ export function AdminCardDetail({ code }: { code: string }) {
 }
 
 // ---------------- Pengaturan admin ----------------
+const nfi = new Intl.NumberFormat("id-ID");
+
+function AiUsagePanel() {
+  const [u, setU] = useState<AiUsageDto | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => { api.adminAiUsage().then(setU, () => setErr(true)); }, []);
+  return (
+    <section className="sec">
+      <h2>Pemakaian AI{u ? ` (${u.month})` : ""}</h2>
+      <div className="card">
+        {err && <p className="err" style={{ margin: 0 }}>Gagal memuat pemakaian AI.</p>}
+        {!u && !err && <span className="mut">Memuat…</span>}
+        {u && (
+          <>
+            <table className="tbl kv"><tbody>
+              <tr><td>Panggilan AI</td><td className="tnum">{nfi.format(u.totals.calls)} <span className="mut">(analisis {nfi.format(u.byKind.feedback)}, laporan {nfi.format(u.byKind.report)})</span></td></tr>
+              <tr><td>Gagal / tidak valid</td><td className="tnum">{nfi.format(u.totals.fails)}</td></tr>
+              <tr><td>Token masuk / keluar</td><td className="tnum">{nfi.format(u.totals.tokensIn)} / {nfi.format(u.totals.tokensOut)}</td></tr>
+              <tr><td>Kartu memakai AI</td><td className="tnum">{nfi.format(u.totals.units)}</td></tr>
+            </tbody></table>
+            {u.top.length > 0 && (
+              <table className="tbl"><thead><tr><th>Kartu</th><th>Paket</th><th>Panggilan</th><th>Token</th></tr></thead><tbody>
+                {u.top.map((t) => (
+                  <tr key={t.code}><td><a href={`#/admin/card/${t.code}`}>{t.name ?? t.code}</a></td><td>{t.plan === "pro" ? "Pro" : "Free"}</td><td className="tnum">{nfi.format(t.calls)}{t.fails ? ` (${t.fails} gagal)` : ""}</td><td className="tnum">{nfi.format(t.tokensIn + t.tokensOut)}</td></tr>
+                ))}
+              </tbody></table>
+            )}
+            <span className="hint" style={{ margin: 0 }}>Batas gratis Workers AI dihitung Cloudflare dalam &ldquo;neuron&rdquo; per hari; angka resminya ada di dasbor Cloudflare (Workers AI). Token di sini hanya perkiraan beban.</span>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function AdminSettings({ email, onLogout }: { email: string; onLogout: () => void }) {
   const [tg, setTg] = useState<TelegramStatus | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -258,6 +294,7 @@ export function AdminSettings({ email, onLogout }: { email: string; onLogout: ()
           {msg && <p className={msg.ok ? "ok" : "err"} style={{ margin: 0 }}>{msg.text}</p>}
         </div>
       </section>
+      <AiUsagePanel />
       <section className="sec">
         <h2>Batch kartu</h2>
         <AdminBatch />

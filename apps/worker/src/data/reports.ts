@@ -1,10 +1,11 @@
 // Laporan AI mingguan/bulanan per kartu: dibuat otomatis oleh cron, atau sesuai permintaan merchant.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
-import type { AiReportDto } from "@ripiw/shared";
+import { isProActive, type AiReportDto } from "@ripiw/shared";
 import { generateReportContent, type ReportContent } from "../ai";
 import type { Bindings, Unit } from "../env";
 import { listFeedback } from "./inbox";
+import { meterFor } from "./usage";
 
 const { aiReports, units, feedback } = schema;
 
@@ -48,6 +49,7 @@ export async function latestReport(db: Db, unitId: string, period: Period): Prom
 export async function generateReport(
   env: Bindings, db: Db, unit: Unit, period: Period, mode: "cron" | "manual",
 ): Promise<{ ok: true; report: AiReportDto; created: boolean } | { ok: false; error: string }> {
+  if (!isProActive(unit)) return { ok: false, error: "Laporan AI khusus paket Pro." };
   const w = windowFor(period, mode);
   const existing = await db.select().from(aiReports)
     .where(and(eq(aiReports.unitId, unit.id), eq(aiReports.period, period), eq(aiReports.periodStart, w.start))).get();
@@ -58,7 +60,7 @@ export async function generateReport(
   const label = `${w.start} s/d ${w.end}`;
   const content = await generateReportContent(env, items.map((i) => ({
     message: i.message, kind: i.kind, sentiment: i.sentiment, category: i.category, status: i.status,
-  })), label);
+  })), label, meterFor(db, unit.id, "report"));
   if (!content) return { ok: false, error: "Laporan AI belum bisa dibuat saat ini. Coba lagi nanti." };
   await db.insert(aiReports).values({
     unitId: unit.id, period, periodStart: w.start, periodEnd: w.end, feedbackCount: items.length, content: JSON.stringify(content),
@@ -75,7 +77,7 @@ export async function pendingForCron(db: Db, period: Period, limit: number): Pro
   const to = dayStart(addDays(w.end, 1));
   return db.select().from(units)
     .where(and(
-      eq(units.status, "active"), eq(units.active, true),
+      eq(units.status, "active"), eq(units.active, true), eq(units.plan, "pro"), gte(units.proUntil, Math.floor(Date.now() / 1000)),
       sql`exists (select 1 from ${feedback} where ${feedback.unitId} = ${units.id} and ${feedback.createdAt} >= ${from} and ${feedback.createdAt} < ${to})`,
       sql`not exists (select 1 from ${aiReports} where ${aiReports.unitId} = ${units.id} and ${aiReports.period} = ${period} and ${aiReports.periodStart} = ${w.start})`,
     ))

@@ -1,5 +1,5 @@
 import type {
-  AdminCardDto, AiReportDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
+  AdminCardDto, AiReportDto, AiUsageDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
 } from "@ripiw/shared";
 
 export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
@@ -80,6 +80,7 @@ export const api = {
   adminFeedbackOne: (id: string) => req<FeedbackDetailDto>("GET", `/admin/feedback/${id}`),
   updateAdminFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/admin/feedback/${id}`, upd),
   adminStats: (range: AnalyticsRange, code?: string) => req<InsightStatsDto>("GET", `/admin/stats${qs({ range, code })}`),
+  adminAiUsage: (month?: string) => req<AiUsageDto>("GET", `/admin/ai-usage${qs({ month })}`),
   adminTelegram: () => req<TelegramStatus>("GET", "/admin/telegram"),
   adminTelegramSetup: () => req<{ ok: true }>("POST", "/admin/telegram/setup"),
   adminAnalytics: (range: AnalyticsRange, code?: string) => req<AnalyticsDto>("GET", `/admin/analytics${qs({ range, code })}`),
