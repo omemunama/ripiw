@@ -64,10 +64,11 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
       </section>
 
       <section className="sec">
-        <h2>Butuh fitur lain?</h2>
-        <a href="#/requests" className="card" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <span><b style={{ display: "block" }}>Ajukan fitur</b><span className="mut sm">Kirim kebutuhan toko Anda ke pengembang dan baca balasannya.</span></span>
-          <span className="row" style={{ gap: 6 }}>{requestsUnread > 0 && <span className="badge b-err">{requestsUnread} balasan</span>}<Icon n="chevron" size={18} /></span>
+        <h2>Usulan fitur</h2>
+        <a href="#/requests" className="promo">
+          <span className="pi"><Icon n="bulb" size={24} /></span>
+          <span className="pt"><b>Ajukan fitur</b><span>Butuh sesuatu yang belum ada? Kirim kebutuhan toko Anda ke pengembang dan baca balasannya.</span></span>
+          {requestsUnread > 0 ? <span className="pn">{requestsUnread} balasan</span> : <Icon n="chevron" size={20} />}
         </a>
       </section>
 

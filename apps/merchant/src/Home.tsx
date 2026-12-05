@@ -116,7 +116,17 @@ function PlanNotice({ card }: { card: CardFull }) {
   return <div className="callout"><span className="sm">{text}</span><a href="#/settings" className="btn">Lihat paket</a></div>;
 }
 
-export function CardHomePage({ card }: { card: CardFull }) {
+function RequestPromo({ unread }: { unread: number }) {
+  return (
+    <a href="#/requests" className="promo">
+      <span className="pi"><Icon n="bulb" size={24} /></span>
+      <span className="pt"><b>{unread > 0 ? "Ada balasan untuk usulan Anda" : "Butuh fitur lain?"}</b><span>{unread > 0 ? "Pengembang sudah menanggapi permintaan fitur Anda." : "Ajukan kebutuhan toko Anda, kami baca dan balas."}</span></span>
+      {unread > 0 ? <span className="pn">{unread}</span> : <Icon n="chevron" size={20} />}
+    </a>
+  );
+}
+
+export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; requestsUnread?: number }) {
   const [d, setD] = useState<HomeData | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -133,6 +143,7 @@ export function CardHomePage({ card }: { card: CardFull }) {
           <Attention stats={d.stats} href="#/feedback" />
           <Summary stats={d.stats} an={d.analytics} />
           <InsightCard r={d.report} pro={card.effectivePlan === "pro"} />
+          <RequestPromo unread={requestsUnread} />
           <Recent items={d.recent} base="#/feedback" />
         </>
       )}

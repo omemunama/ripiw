@@ -136,7 +136,7 @@ export function App() {
     );
     return (
       <Shell top={top} tabs={CARD_TABS} active={active} badge={newCount}>
-        {active === "home" && <CardHomePage card={card} />}
+        {active === "home" && <CardHomePage card={card} requestsUnread={reqUnread} />}
         {active === "feedback" && (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
           : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />)}
