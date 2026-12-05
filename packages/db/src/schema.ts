@@ -174,3 +174,31 @@ export const aiUsage = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.unitId, t.month, t.kind] })],
 );
+
+/** Permintaan fitur dari merchant; percakapan dengan admin ada di feature_messages. */
+export const featureRequests = sqliteTable(
+  "feature_requests",
+  {
+    id: text("id").primaryKey(),
+    unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    status: text("status", { enum: ["baru", "dipertimbangkan", "direncanakan", "selesai", "ditolak"] }).notNull().default("baru"),
+    unreadAdmin: integer("unread_admin", { mode: "boolean" }).notNull().default(true),
+    unreadMerchant: integer("unread_merchant", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at").notNull().default(now),
+    updatedAt: integer("updated_at").notNull().default(now),
+  },
+  (t) => [index("feature_requests_unit_idx").on(t.unitId, t.updatedAt), index("feature_requests_updated_idx").on(t.updatedAt)],
+);
+
+export const featureMessages = sqliteTable(
+  "feature_messages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    requestId: text("request_id").notNull().references(() => featureRequests.id, { onDelete: "cascade" }),
+    sender: text("sender", { enum: ["merchant", "admin"] }).notNull(),
+    body: text("body").notNull(),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [index("feature_messages_req_idx").on(t.requestId, t.createdAt)],
+);

@@ -1,5 +1,5 @@
 import type {
-  AdminCardDto, AiReportDto, AiUsageDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
+  AdminCardDto, AiReportDto, FeatureRequestDetailDto, FeatureRequestDto, RequestStatus, AiUsageDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
 } from "@ripiw/shared";
 
 export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
@@ -81,6 +81,17 @@ export const api = {
   updateAdminFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/admin/feedback/${id}`, upd),
   adminStats: (range: AnalyticsRange, code?: string) => req<InsightStatsDto>("GET", `/admin/stats${qs({ range, code })}`),
   adminAiUsage: (month?: string) => req<AiUsageDto>("GET", `/admin/ai-usage${qs({ month })}`),
+  // --- permintaan fitur ---
+  cardRequests: () => req<{ items: FeatureRequestDto[]; unread: number }>("GET", "/card/requests"),
+  cardRequestsUnread: () => req<{ n: number }>("GET", "/card/requests/unread"),
+  cardRequest: (id: string) => req<FeatureRequestDetailDto>("GET", `/card/requests/${id}`),
+  createCardRequest: (v: { title: string; body: string }) => req<FeatureRequestDetailDto>("POST", "/card/requests", v),
+  sendCardRequest: (id: string, body: string) => req<FeatureRequestDetailDto>("POST", `/card/requests/${id}/messages`, { body }),
+  adminRequests: () => req<{ items: FeatureRequestDto[]; unread: number }>("GET", "/admin/requests"),
+  adminRequestsUnread: () => req<{ n: number }>("GET", "/admin/requests/unread"),
+  adminRequest: (id: string) => req<FeatureRequestDetailDto>("GET", `/admin/requests/${id}`),
+  sendAdminRequest: (id: string, body: string) => req<FeatureRequestDetailDto>("POST", `/admin/requests/${id}/messages`, { body }),
+  setAdminRequestStatus: (id: string, status: RequestStatus) => req<FeatureRequestDetailDto>("PATCH", `/admin/requests/${id}`, { status }),
   adminTelegram: () => req<TelegramStatus>("GET", "/admin/telegram"),
   adminTelegramSetup: () => req<{ ok: true }>("POST", "/admin/telegram/setup"),
   adminAnalytics: (range: AnalyticsRange, code?: string) => req<AnalyticsDto>("GET", `/admin/analytics${qs({ range, code })}`),

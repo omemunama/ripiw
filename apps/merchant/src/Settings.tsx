@@ -20,7 +20,7 @@ function useRunner(onChange: () => Promise<void>) {
   return { busy, errors, msg, run };
 }
 
-export function Settings({ card, onChange, onLogout }: { card: CardFull; onChange: () => Promise<void>; onLogout: () => void }) {
+export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { card: CardFull; onChange: () => Promise<void>; onLogout: () => void; requestsUnread?: number }) {
   const proActive = card.effectivePlan === "pro";
   const expired = !proActive && card.plan === "pro" && !!card.proUntil;
   const daysLeft = proActive ? Math.max(0, Math.ceil((card.proUntil! - Date.now() / 1000) / 86400)) : 0;
@@ -61,6 +61,14 @@ export function Settings({ card, onChange, onLogout }: { card: CardFull; onChang
           {manage && <p className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")}/bulan. Peningkatan dan perpanjangan diproses admin ripiw.id: hubungi admin untuk tagihan, lalu kirim bukti transfer; masa aktif diperbarui setelah dikonfirmasi.</p>}
           {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
         </div>
+      </section>
+
+      <section className="sec">
+        <h2>Butuh fitur lain?</h2>
+        <a href="#/requests" className="card" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <span><b style={{ display: "block" }}>Ajukan fitur</b><span className="mut sm">Kirim kebutuhan toko Anda ke pengembang dan baca balasannya.</span></span>
+          <span className="row" style={{ gap: 6 }}>{requestsUnread > 0 && <span className="badge b-err">{requestsUnread} balasan</span>}<Icon n="chevron" size={18} /></span>
+        </a>
       </section>
 
       <Profile card={card} onChange={onChange} />

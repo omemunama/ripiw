@@ -36,6 +36,13 @@
       "when": 1796454531766,
       "tag": "0004_optimal_slyde",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796457284182,
+      "tag": "0005_classy_mandarin",
+      "breakpoints": true
     }
   ]
 }

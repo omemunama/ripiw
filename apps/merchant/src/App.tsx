@@ -6,6 +6,7 @@ import { Analytics } from "./Analytics";
 import { AdminCardDetail, AdminSettings } from "./Admin";
 import { FeedbackDetail, Inbox, type FeedbackOps } from "./Feedback";
 import { AdminHomePage, CardHomePage } from "./Home";
+import { RequestList, RequestThread, type RequestOps } from "./Requests";
 import { Settings } from "./Settings";
 import { Icon, type IconName } from "./ui";
 
@@ -37,6 +38,14 @@ const adminOps: FeedbackOps = {
   get: api.adminFeedbackOne,
   update: api.updateAdminFeedback,
 };
+const cardRequestOps: RequestOps = {
+  base: "#/requests", admin: false,
+  list: api.cardRequests, get: api.cardRequest, send: api.sendCardRequest, create: api.createCardRequest,
+};
+const adminRequestOps: RequestOps = {
+  base: "#/admin/requests", admin: true,
+  list: api.adminRequests, get: api.adminRequest, send: api.sendAdminRequest, setStatus: api.setAdminRequestStatus,
+};
 const cardAnalytics = (r: AnalyticsRange, p: Period) => api.cardAnalytics(r, p);
 const cardStats = (r: AnalyticsRange, p: Period) => api.cardStats(r, p);
 const adminAnalyticsAll = (r: AnalyticsRange) => api.adminAnalytics(r);
@@ -44,7 +53,7 @@ const adminStatsAll = (r: AnalyticsRange) => api.adminStats(r);
 
 type Tab = { id: string; href: string; label: string; icon: IconName };
 
-function Shell({ top, tabs, active, badge, children }: { top: React.ReactNode; tabs: Tab[]; active: string; badge: number; children: React.ReactNode }) {
+function Shell({ top, tabs, active, badge, extraBadge, children }: { top: React.ReactNode; tabs: Tab[]; active: string; badge: number; extraBadge?: Record<string, number>; children: React.ReactNode }) {
   return (
     <div className="shell">
       <header className="topbar">{top}</header>
@@ -54,6 +63,7 @@ function Shell({ top, tabs, active, badge, children }: { top: React.ReactNode; t
           <a key={t.id} href={t.href} className={active === t.id ? "on" : ""} aria-current={active === t.id ? "page" : undefined}>
             <span style={{ position: "relative", display: "inline-flex" }}>
               <Icon n={t.icon} size={22} />
+              {(extraBadge?.[t.id] ?? 0) > 0 && <span className="dot" aria-label="Pesan baru">{extraBadge![t.id]}</span>}
               {t.id === "feedback" && badge > 0 && <span className="dot" aria-label={`${badge} masukan baru`}>{badge > 99 ? "99+" : badge}</span>}
             </span>
             {t.label}
@@ -79,6 +89,7 @@ const ADMIN_TABS: Tab[] = [
 export function App() {
   const [session, setSession] = useState<Session | undefined>(undefined);
   const [newCount, setNewCount] = useState(0);
+  const [reqUnread, setReqUnread] = useState(0);
   const hash = useHash();
 
   const loadSession = useCallback(async () => {
@@ -96,6 +107,7 @@ export function App() {
     if (kind !== "card" && kind !== "admin") return;
     const p = kind === "card" ? api.cardStats("all", "all") : api.adminStats("all");
     p.then((s) => setNewCount(s.byStatus.baru), () => {});
+    (kind === "card" ? api.cardRequestsUnread() : api.adminRequestsUnread()).then((r) => setReqUnread(r.n), () => {});
   }, [kind, hash]);
 
   if (session === undefined) return <div className="wrap mut">Memuat…</div>;
@@ -110,7 +122,8 @@ export function App() {
   if (session.kind === "card") {
     const card = session.card;
     const fm = hash.match(/^\/feedback\/([A-Za-z0-9-]+)$/);
-    const active = hash === "/settings" ? "settings" : fm || hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "home";
+    const rq = hash.match(/^\/requests(?:\/([A-Za-z0-9-]+))?$/);
+    const active = rq ? "settings" : hash === "/settings" ? "settings" : fm || hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "home";
     const proActive = card.plan === "pro" && (card.proUntil ?? 0) > Date.now() / 1000;
     const top = (
       <>
@@ -118,7 +131,7 @@ export function App() {
           <img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
           <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Free"}</span>
         </div>
-        <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant"><Icon n="person" /></a>
+        <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant" style={{ position: "relative" }}><Icon n="person" />{reqUnread > 0 && <span className="dot" aria-label={`${reqUnread} balasan baru`}>{reqUnread}</span>}</a>
       </>
     );
     return (
@@ -128,7 +141,8 @@ export function App() {
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
           : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />)}
         {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight pro={card.effectivePlan === "pro"} />}
-        {active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} />}
+        {rq ? (rq[1] ? <RequestThread key={rq[1]} id={rq[1]} ops={cardRequestOps} backHref="#/requests" /> : <RequestList ops={cardRequestOps} backHref="#/settings" />)
+          : active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} requestsUnread={reqUnread} />}
       </Shell>
     );
   }
@@ -136,7 +150,8 @@ export function App() {
   // Admin
   const m = hash.match(/^\/admin\/card\/([a-z0-9-]+)$/);
   const fm = hash.match(/^\/admin\/feedback\/([A-Za-z0-9-]+)$/);
-  const active = hash === "/admin/settings" ? "settings" : fm || hash === "/admin/feedback" ? "feedback" : hash === "/admin/analytics" ? "analytics" : "home";
+  const arq = hash.match(/^\/admin\/requests(?:\/([A-Za-z0-9-]+))?$/);
+  const active = arq || hash === "/admin/settings" ? "settings" : fm || hash === "/admin/feedback" ? "feedback" : hash === "/admin/analytics" ? "analytics" : "home";
   const top = (
     <>
       <div className="brand"><img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">Admin</span><span className="badge b-sec">Admin</span></div>
@@ -144,8 +159,9 @@ export function App() {
     </>
   );
   return (
-    <Shell top={top} tabs={ADMIN_TABS} active={active} badge={newCount}>
+    <Shell top={top} tabs={ADMIN_TABS} active={active} badge={newCount} extraBadge={{ settings: reqUnread }}>
       {m ? <AdminCardDetail code={m[1]!} />
+        : arq ? (arq[1] ? <RequestThread key={arq[1]} id={arq[1]} ops={adminRequestOps} backHref="#/admin/requests" /> : <RequestList ops={adminRequestOps} backHref="#/admin/settings" />)
         : active === "feedback" ? (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={adminOps} backHref="#/admin/feedback" />
           : <Inbox title="Semua masukan" ops={adminOps} showUnit />)

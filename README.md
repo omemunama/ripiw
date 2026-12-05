@@ -10,6 +10,10 @@ Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D
 
 PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 30 menit. Pembayaran Pro manual (admin menandai lunas).
 
+## Permintaan fitur
+
+Merchant: Pengaturan → Ajukan fitur (`#/requests`) untuk menulis kebutuhan dan membaca balasan. Admin: Pengaturan → Kotak masuk permintaan (`#/admin/requests`) untuk membalas dan mengatur status (baru, dipertimbangkan, direncanakan, selesai, tidak dilanjutkan). Batas anti-spam: 3 permintaan baru dan 20 pesan per hari per kartu. Balasan admin dan perubahan status dikirim ke Telegram merchant bila terhubung; untuk pemberitahuan ke admin, isi secret opsional `ADMIN_TELEGRAM_CHAT_ID` (chat_id Telegram admin).
+
 ## Paket Free dan Pro
 
 Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gratis 3 bulan** (`units.trial`). Pro Rp15.000/bulan, ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):

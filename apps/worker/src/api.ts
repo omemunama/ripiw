@@ -4,7 +4,7 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  PLAN_LIMITS, isProActive, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
+  REQUEST_STATUSES, PLAN_LIMITS, isProActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
@@ -12,6 +12,8 @@ import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoo
 import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
 import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedback } from "./data/inbox";
+import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
+import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
 import { generateReport, latestReport, type Period as ReportPeriod } from "./data/reports";
 import {
@@ -390,6 +392,43 @@ card.post("/reports/:period", async (c) => {
 card.get("/analytics", async (c) =>
   c.json(await analytics(dbOf(c), cardRange(c), { unitId: c.get("card").id, since: await sinceFor(c) })));
 
+// Permintaan fitur: merchant mengirim pesan ke admin/pengembang dan membaca balasannya.
+card.get("/requests", async (c) => {
+  const db = dbOf(c);
+  const id = c.get("card").id;
+  return c.json({ items: await listRequests(db, "merchant", { unitId: id }), unread: await unreadRequests(db, "merchant", id) });
+});
+
+card.get("/requests/unread", async (c) => c.json({ n: await unreadRequests(dbOf(c), "merchant", c.get("card").id) }));
+
+card.post("/requests", async (c) => {
+  const parsed = requestCreateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const unit = c.get("card");
+  const r = await createRequest(dbOf(c), unit.id, parsed.data);
+  if (!r.ok) return c.json({ errors: { form: r.error } }, 429);
+  c.executionCtx.waitUntil(notifyAdminRequest(c.env, unit, parsed.data.title, parsed.data.body, true));
+  return c.json(await getRequest(dbOf(c), r.id, "merchant", unit.id), 201);
+});
+
+card.get("/requests/:id", async (c) => {
+  const r = await getRequest(dbOf(c), c.req.param("id"), "merchant", c.get("card").id);
+  return r ? c.json(r) : c.json({ error: "not_found" }, 404);
+});
+
+card.post("/requests/:id/messages", async (c) => {
+  const parsed = requestMessageSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const unit = c.get("card");
+  const id = c.req.param("id");
+  const r = await addMessage(db, id, "merchant", parsed.data.body, unit.id);
+  if (!r.ok) return r.error === "not_found" ? c.json({ error: "not_found" }, 404) : c.json({ errors: { form: r.error } }, 429);
+  const d = await getRequest(db, id, "merchant", unit.id);
+  c.executionCtx.waitUntil(notifyAdminRequest(c.env, unit, d?.title ?? "", parsed.data.body, false));
+  return c.json(d);
+});
+
 api.route("/card", card);
 
 // ===================== Admin =====================
@@ -531,6 +570,45 @@ admin.get("/analytics", async (c) => {
   const unit = code ? await getUnitBySlug(db, code) : null;
   if (code && !unit) return c.json({ error: "not_found" }, 404);
   return c.json(await analytics(db, pickRange(c.req.query("range")), { unitId: unit?.id }));
+});
+
+// Permintaan fitur dari semua merchant.
+admin.get("/requests", async (c) => {
+  const st = c.req.query("status");
+  const status = (REQUEST_STATUSES as readonly string[]).includes(st ?? "") ? (st as (typeof REQUEST_STATUSES)[number]) : undefined;
+  const db = dbOf(c);
+  return c.json({ items: await listRequests(db, "admin", { status }), unread: await unreadRequests(db, "admin") });
+});
+
+admin.get("/requests/unread", async (c) => c.json({ n: await unreadRequests(dbOf(c), "admin") }));
+
+admin.get("/requests/:id", async (c) => {
+  const r = await getRequest(dbOf(c), c.req.param("id"), "admin");
+  return r ? c.json(r) : c.json({ error: "not_found" }, 404);
+});
+
+admin.post("/requests/:id/messages", async (c) => {
+  const parsed = requestMessageSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const id = c.req.param("id");
+  const r = await addMessage(db, id, "admin", parsed.data.body);
+  if (!r.ok) return c.json({ error: "not_found" }, 404);
+  const [d, unit] = await Promise.all([getRequest(db, id, "admin"), requestUnit(db, id)]);
+  if (unit && d) c.executionCtx.waitUntil(notifyMerchantRequest(c.env, db, unit, id, d.title, { reply: parsed.data.body }).then(() => undefined));
+  return c.json(d);
+});
+
+admin.patch("/requests/:id", async (c) => {
+  const parsed = requestStatusSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const db = dbOf(c);
+  const id = c.req.param("id");
+  const r = await setRequestStatus(db, id, parsed.data.status);
+  if (!r) return c.json({ error: "not_found" }, 404);
+  const unit = await requestUnit(db, id);
+  if (r.changed && unit) c.executionCtx.waitUntil(notifyMerchantRequest(c.env, db, unit, id, r.title, { status: parsed.data.status }).then(() => undefined));
+  return c.json(await getRequest(db, id, "admin"));
 });
 
 api.route("/admin", admin);

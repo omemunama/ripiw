@@ -5,6 +5,7 @@ import { download, fmtDate, pageUrl, qrSvg } from "./lib";
 import { Analytics } from "./Analytics";
 import { Inbox, type FeedbackOps } from "./Feedback";
 import { CardPanel } from "./CardPanel";
+import { Icon } from "./ui";
 
 const nf = new Intl.NumberFormat("id-ID");
 
@@ -293,6 +294,13 @@ export function AdminSettings({ email, onLogout }: { email: string; onLogout: ()
           )}
           {msg && <p className={msg.ok ? "ok" : "err"} style={{ margin: 0 }}>{msg.text}</p>}
         </div>
+      </section>
+      <section className="sec">
+        <h2>Permintaan fitur</h2>
+        <a href="#/admin/requests" className="card" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <span><b style={{ display: "block" }}>Kotak masuk permintaan</b><span className="mut sm">Baca, balas, dan atur status permintaan fitur dari merchant.</span></span>
+          <Icon n="chevron" size={18} />
+        </a>
       </section>
       <AiUsagePanel />
       <section className="sec">

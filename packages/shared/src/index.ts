@@ -369,3 +369,33 @@ export type AnalyticsDto = {
   /** Satu entri per hari (WIB); untuk 7d/30d hari kosong diisi 0. */
   series: { day: string; visits: number; reviewClicks: number; feedbacks: number }[];
 };
+
+
+// ---- Permintaan fitur (merchant -> admin/pengembang) ----
+export const REQUEST_STATUSES = ["baru", "dipertimbangkan", "direncanakan", "selesai", "ditolak"] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+export const requestCreateSchema = z.object({
+  title: z.string().trim().min(5, "Judul minimal 5 karakter").max(100, "Judul maksimal 100 karakter"),
+  body: z.string().trim().min(10, "Jelaskan kebutuhan minimal 10 karakter").max(1500, "Maksimal 1.500 karakter"),
+});
+export const requestMessageSchema = z.object({ body: z.string().trim().min(1, "Pesan tidak boleh kosong").max(1500, "Maksimal 1.500 karakter") });
+export const requestStatusSchema = z.object({ status: z.enum(REQUEST_STATUSES) });
+/** Batas anti-spam per kartu. */
+export const REQUEST_LIMITS = { newPerDay: 3, messagesPerDay: 20, messagesPerThread: 60 } as const;
+
+export type FeatureRequestDto = {
+  id: string;
+  title: string;
+  status: RequestStatus;
+  createdAt: number;
+  updatedAt: number;
+  /** Ada balasan/pesan yang belum dibaca oleh pihak yang melihat. */
+  unread: boolean;
+  lastFrom: "merchant" | "admin";
+  snippet: string;
+  /** Hanya untuk admin. */
+  unitCode?: string;
+  unitName?: string | null;
+};
+export type FeatureMessageDto = { id: number; from: "merchant" | "admin"; body: string; createdAt: number };
+export type FeatureRequestDetailDto = FeatureRequestDto & { messages: FeatureMessageDto[] };

@@ -1,7 +1,7 @@
 // Pesan notifikasi Telegram: masukan baru dan laporan AI.
 import type { Db } from "@ripiw/db";
 import type { AiReportDto, FeedbackDto } from "@ripiw/shared";
-import { notifyUnit, tgEscape as e } from "./telegram";
+import { notifyUnit, sendTelegram, tgEscape as e } from "./telegram";
 import type { Bindings, Unit } from "./env";
 
 /** Alamat dasar dasbor untuk tautan di pesan (tanpa request, mis. dari cron). */
@@ -41,5 +41,28 @@ export async function notifyReport(env: Bindings, db: Db, unit: Unit, r: AiRepor
   ];
   const base = dashboardBase(env);
   if (base) lines.push("", `<a href="${base}#/analytics">Lihat di dasbor</a>`);
+  return notifyUnit(env, db, unit, lines.join("\n"));
+}
+
+const REQ_STATUS: Record<string, string> = { baru: "Baru", dipertimbangkan: "Dipertimbangkan", direncanakan: "Direncanakan", selesai: "Selesai", ditolak: "Tidak dilanjutkan" };
+
+/** Ke admin (opsional, bila ADMIN_TELEGRAM_CHAT_ID diatur): permintaan/pesan baru dari merchant. */
+export async function notifyAdminRequest(env: Bindings, unit: Unit, title: string, text: string, isNew: boolean) {
+  if (!env.ADMIN_TELEGRAM_CHAT_ID) return;
+  const base = dashboardBase(env);
+  await sendTelegram(env, env.ADMIN_TELEGRAM_CHAT_ID, [
+    `💡 <b>${isNew ? "Permintaan fitur baru" : "Pesan baru"}</b> — ${e(unit.name ?? unit.slug)}`,
+    `<b>${e(title)}</b>`, "", e(text.slice(0, 500)),
+    ...(base ? ["", `<a href="${base}#/admin/requests">Buka di admin</a>`] : []),
+  ].join("\n"));
+}
+
+/** Ke merchant: balasan admin atau perubahan status. */
+export async function notifyMerchantRequest(env: Bindings, db: Db, unit: Unit, requestId: string, title: string, what: { reply?: string; status?: string }) {
+  const base = dashboardBase(env);
+  const lines = [`💬 <b>Tanggapan atas permintaan fitur Anda</b>`, `<b>${e(title)}</b>`];
+  if (what.status) lines.push(`Status: ${e(REQ_STATUS[what.status] ?? what.status)}`);
+  if (what.reply) lines.push("", e(what.reply.slice(0, 500)));
+  if (base) lines.push("", `<a href="${base}#/requests/${requestId}">Buka percakapan</a>`);
   return notifyUnit(env, db, unit, lines.join("\n"));
 }

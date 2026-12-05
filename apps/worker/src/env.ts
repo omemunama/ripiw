@@ -24,6 +24,8 @@ export type Bindings = {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_BOT_USERNAME?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  /** Opsional: chat_id Telegram admin untuk pemberitahuan permintaan fitur baru. */
+  ADMIN_TELEGRAM_CHAT_ID?: string;
   /** "1" hanya di .dev.vars lokal: mengaktifkan /api/auth/dev-login. JANGAN diset di produksi. */
   DEV_LOGIN?: string;
 };
