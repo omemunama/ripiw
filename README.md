@@ -20,7 +20,7 @@ Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gr
 
 | | Free | Pro |
 |---|---|---|
-| Riwayat masukan | 7 hari | tanpa batas |
+| Riwayat masukan | 3 hari | tanpa batas |
 | Analisis AI per masukan (jenis, prioritas, ringkasan, saran) | tidak (0) | 300/bulan |
 | Laporan harian + rangkuman AI | tidak | ya |
 | Telegram | setiap masukan baru, apa adanya (tanpa dipilah) | setiap masukan, atau hanya yang diprioritaskan AI; plus laporan |

@@ -267,8 +267,8 @@ export const feedbackUpdateSchema = z
   .refine((v) => v.status || v.category || v.priority, { message: "Tidak ada perubahan", path: ["form"] });
 export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
-/** Riwayat masukan paket Free dibatasi 7 hari (FR-10). */
-export const FREE_FEEDBACK_DAYS = 7;
+/** Riwayat masukan paket Free dibatasi 3 hari (sebelumnya 7). */
+export const FREE_FEEDBACK_DAYS = 3;
 
 /** Pro gratis untuk kartu yang baru diaktivasi. */
 export const TRIAL_MONTHS = 1;

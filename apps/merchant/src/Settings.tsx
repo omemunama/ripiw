@@ -76,7 +76,7 @@ const COMPARE: { what: string; free: string; pro: string; ai?: boolean }[] = [
   { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
   { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru" },
   { what: "Masukan dipilah & diringkas", free: "–", pro: "✓", ai: true },
-  { what: "Laporan harian", free: "–", pro: "✓", ai: true },
+  { what: "Laporan harian & riwayat laporan", free: "–", pro: "✓", ai: true },
   { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
 ];
 
@@ -89,7 +89,6 @@ function PlanCompare() {
           <thead><tr><th></th><th>Gratis</th><th className="pro">Pro ✦</th></tr></thead>
           <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}{r.ai && <span style={{ color: "var(--primary)" }}> ✦</span>}</td><td>{r.free}</td><td className="pro">{r.pro}</td></tr>)}</tbody>
         </table>
-        <span className="hint" style={{ margin: 0 }}><b style={{ color: "var(--primary)" }}>✦</b> = dikerjakan otomatis oleh AI.</span>
         <span className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Pro gratis di bulan pertama.</span>
       </div>
     </section>

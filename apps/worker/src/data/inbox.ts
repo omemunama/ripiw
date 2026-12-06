@@ -10,7 +10,7 @@ const { units, feedback, feedbackHistory, dailyStats } = schema;
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-/** Free: hanya 7 hari terakhir. Pro aktif: tanpa batas. */
+/** Free: hanya FREE_FEEDBACK_DAYS hari terakhir. Pro aktif: tanpa batas. */
 const visible = () => {
   const n = nowSec();
   return or(and(eq(units.plan, "pro"), gte(units.proUntil, n)), gte(feedback.createdAt, n - FREE_FEEDBACK_DAYS * 86400));

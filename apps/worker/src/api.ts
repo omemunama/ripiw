@@ -336,7 +336,7 @@ card.patch("/feedback/:id", async (c) => {
   return f ? c.json(f) : c.json({ error: "not_found" }, 404);
 });
 
-/** Rentang statistik merchant: paket Free dibatasi 7 hari (rentang lain terkunci). */
+/** Rentang statistik merchant (dibatasi bila PLAN_LIMITS.rangeDays terisi). */
 const cardRange = (c: Context<AppEnv>): AnalyticsRange =>
   PLAN_LIMITS[planOf(c.get("card"))].rangeDays ? "7d" : pickRange(c.req.query("range"));
 
