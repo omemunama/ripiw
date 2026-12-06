@@ -5,7 +5,7 @@ import type {
 export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
 export type PlaceHistory = { placeName: string | null; startedAt: number; endedAt: number | null };
 export type CardFull = CardDto & { places: PlaceHistory[]; telegramAvailable: boolean };
-export type HomeData = { analytics: AnalyticsDto; stats: InsightStatsDto; report: AiReportDto | null; recent: FeedbackDto[] };
+export type HomeData = { analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
 export type AdminHomeData = { summary: { total: number; unclaimed: number; active: number; pro: number }; analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
 export type TelegramStatus = { configured: boolean; aiBound: boolean; bot?: string; webhook?: { url: string; lastError: string | null } };
 export type Period = "current" | "all";

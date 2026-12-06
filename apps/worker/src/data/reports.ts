@@ -43,14 +43,6 @@ export async function listReports(db: Db, unitId: string, limit = 30): Promise<A
   return rows.map(toDto);
 }
 
-/** Laporan terbaru yang berisi rangkuman AI (untuk beranda). */
-export async function latestReport(db: Db, unitId: string): Promise<AiReportDto | null> {
-  const r = await db.select().from(aiReports)
-    .where(and(eq(aiReports.unitId, unitId), SHOWN, sql`${aiReports.feedbackCount} > 0`))
-    .orderBy(desc(aiReports.periodEnd), sql`(${aiReports.period} = 'summary') desc`, desc(aiReports.id)).limit(1).get();
-  return r ? toDto(r) : null;
-}
-
 async function dayStats(db: Db, unitId: string, day: string): Promise<ReportStatsDto> {
   const rows = await db.select({
     src: dailyStats.src, visits: sql<number>`sum(${dailyStats.visits})`, reviewClicks: sql<number>`sum(${dailyStats.reviewClicks})`, feedbacks: sql<number>`sum(${dailyStats.feedbacks})`,

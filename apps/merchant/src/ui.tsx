@@ -66,3 +66,14 @@ export function fmtDuration(sec: number | null) {
 
 export const pct = (v: number | null, digits = 0) => (v === null ? "–" : `${(v * 100).toFixed(digits).replace(".", ",")}%`);
 export const SRC_LABEL = { nfc: "NFC", qr: "QR", direct: "Langsung" } as const;
+
+/** Kartu ajakan mengajukan fitur/penyesuaian; ditempatkan di bagian bawah halaman merchant. */
+export function RequestPromo({ unread = 0 }: { unread?: number }) {
+  return (
+    <a href="#/requests" className="promo">
+      <span className="pi"><Icon n="bulb" size={24} /></span>
+      <span className="pt"><b>{unread > 0 ? "Ada balasan untuk usulan Anda" : "Butuh fitur lain atau penyesuaian?"}</b><span>{unread > 0 ? "Pengembang sudah menanggapi permintaan fitur Anda." : "Ajukan kebutuhan Anda, kami akan siapkan."}</span></span>
+      {unread > 0 ? <span className="pn">{unread}</span> : <Icon n="chevron" size={20} />}
+    </a>
+  );
+}

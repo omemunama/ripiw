@@ -3,7 +3,7 @@ import { PIN_LENGTH, PLAN_LIMITS, PRO_PRICE_IDR, type CardDto, type NotifyPrefs 
 import { ApiError, api, type CardFull } from "./api";
 import { fmtDate, pageUrl, processLogo } from "./lib";
 import { CardPanel } from "./CardPanel";
-import { Icon } from "./ui";
+import { Icon, RequestPromo } from "./ui";
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -55,18 +55,10 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
 
       {!(proActive && !card.trial) && <PlanCompare />}
 
-      <section className="sec">
-        <h2>Usulan fitur</h2>
-        <a href="#/requests" className="promo">
-          <span className="pi"><Icon n="bulb" size={24} /></span>
-          <span className="pt"><b>Ajukan fitur</b><span>Butuh sesuatu yang belum ada? Kirim kebutuhan toko Anda ke pengembang dan baca balasannya.</span></span>
-          {requestsUnread > 0 ? <span className="pn">{requestsUnread} balasan</span> : <Icon n="chevron" size={20} />}
-        </a>
-      </section>
-
       <Profile card={card} onChange={onChange} />
       <Place card={card} onChange={onChange} />
       <TelegramSection card={card} onChange={onChange} />
+      <RequestPromo unread={requestsUnread} />
       <Security onLogout={onLogout} />
     </>
   );

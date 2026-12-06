@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { AiReportDto, AnalyticsDto, FeedbackDto, InsightStatsDto } from "@ripiw/shared";
+import type { AnalyticsDto, FeedbackDto, InsightStatsDto } from "@ripiw/shared";
 import { api, type AdminHomeData, type CardFull, type HomeData } from "./api";
 import { FeedbackCard } from "./Feedback";
 import { pageUrl } from "./lib";
 import { AdminCards } from "./Admin";
-import { Icon, fmtDuration, pct } from "./ui";
+import { Icon, RequestPromo, fmtDuration, pct } from "./ui";
 
 const nf = new Intl.NumberFormat("id-ID");
 
@@ -71,45 +71,6 @@ function Recent({ items, base, showUnit }: { items: FeedbackDto[]; base: string;
   );
 }
 
-function InsightCard({ r, pro }: { r: AiReportDto | null; pro: boolean }) {
-  if (!pro) {
-    return (
-      <section className="sec" aria-labelledby="ins">
-        <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
-        <div className="card"><span className="mut">Laporan harian dan rangkuman masukan dari AI tersedia di paket Pro.</span><a href="#/settings" className="btn">Lihat paket</a></div>
-      </section>
-    );
-  }
-  return (
-    <section className="sec" aria-labelledby="ins">
-      <div className="sechead">
-        <div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">Rangkuman AI terbaru</h2></div>
-        {r && <span className="mut sm tnum">{r.periodStart.slice(8)}/{r.periodStart.slice(5, 7)}–{r.periodEnd.slice(8)}/{r.periodEnd.slice(5, 7)}</span>}
-      </div>
-      <div className="card">
-        {r?.ai ? (
-          <>
-            <p style={{ margin: 0 }}>{r.ai.summary}</p>
-            <div className="callout" style={{ background: "var(--low)", color: "var(--ink)", gap: 8 }}>
-              {r.ai.strengths[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-ok"><Icon n="thumb" size={18} /></span><span className="sm"><b>Kelebihan:</b> {r.ai.strengths.slice(0, 2).join(", ")}</span></div>}
-              {r.ai.recommendations[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-warn"><Icon n="bulb" size={18} /></span><span className="sm"><b>Saran:</b> {r.ai.recommendations[0]}</span></div>}
-            </div>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="mut sm tnum">Dari {r.feedbackCount} masukan dirangkum</span>
-              <a href="#/analytics" style={{ color: "var(--primary)", fontWeight: 600, fontSize: 12 }}>Riwayat laporan ›</a>
-            </div>
-          </>
-        ) : (
-          <>
-            <span className="mut">Belum ada rangkuman. Laporan harian dibuat otomatis tiap pagi pukul 08:00 WIB, dan rangkuman AI muncul setelah 5 masukan baru terkumpul.</span>
-            <a className="btn" href="#/analytics">Lihat laporan harian</a>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** Pengingat singkat: uji coba Pro segera berakhir, atau Pro sudah berakhir. */
 function PlanNotice({ card }: { card: CardFull }) {
   const now = Date.now() / 1000;
@@ -120,16 +81,6 @@ function PlanNotice({ card }: { card: CardFull }) {
   else if (card.effectivePlan === "pro" && card.ai.limit > 0 && card.ai.used >= card.ai.limit) text = "Ringkasan otomatis bulan ini sudah habis. Masukan tetap masuk seperti biasa.";
   if (!text) return null;
   return <div className="callout"><span className="sm">{text}</span><a href="#/settings" className="btn">Lihat paket</a></div>;
-}
-
-function RequestPromo({ unread }: { unread: number }) {
-  return (
-    <a href="#/requests" className="promo">
-      <span className="pi"><Icon n="bulb" size={24} /></span>
-      <span className="pt"><b>{unread > 0 ? "Ada balasan untuk usulan Anda" : "Butuh fitur lain?"}</b><span>{unread > 0 ? "Pengembang sudah menanggapi permintaan fitur Anda." : "Ajukan kebutuhan toko Anda, kami baca dan balas."}</span></span>
-      {unread > 0 ? <span className="pn">{unread}</span> : <Icon n="chevron" size={20} />}
-    </a>
-  );
 }
 
 export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; requestsUnread?: number }) {
@@ -148,8 +99,6 @@ export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; req
         <>
           <Attention stats={d.stats} href="#/feedback" pro={card.effectivePlan === "pro"} />
           <Summary stats={d.stats} an={d.analytics} pro={card.effectivePlan === "pro"} />
-          <InsightCard r={d.report} pro={card.effectivePlan === "pro"} />
-          <RequestPromo unread={requestsUnread} />
           <Recent items={d.recent} base="#/feedback" />
         </>
       )}
@@ -165,6 +114,7 @@ export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; req
           <a className="btn" href={url} target="_blank" rel="noopener"><Icon n="external" size={18} />Buka halaman ulasan</a>
         </div>
       </section>
+      <RequestPromo unread={requestsUnread} />
     </>
   );
 }

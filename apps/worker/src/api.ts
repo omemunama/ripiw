@@ -15,7 +15,7 @@ import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedba
 import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
 import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
-import { latestReport, listReports } from "./data/reports";
+import { listReports } from "./data/reports";
 import {
   adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, disconnectTelegram, getUnitByLogin, getUnitBySlug,
   listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto, cardDto,
@@ -355,13 +355,12 @@ card.get("/home", async (c) => {
   const db = dbOf(c);
   const u = c.get("card");
   const since = await sinceFor(c);
-  const [an, stats, report, recent] = await Promise.all([
+  const [an, stats, recent] = await Promise.all([
     analytics(db, "7d", { unitId: u.id, since }),
     feedbackStats(db, { unitId: u.id, from: statsFrom("7d", since) }),
-    isProActive(u) ? latestReport(db, u.id) : Promise.resolve(null),
     listFeedback(db, { unitId: u.id, since, limit: 3, order: "recent" }),
   ]);
-  return c.json({ analytics: an, stats, report, recent });
+  return c.json({ analytics: an, stats, recent });
 });
 
 // Riwayat laporan harian dan rangkuman (khusus Pro). Laporan dibuat otomatis oleh cron harian, tidak ada pembuatan manual.

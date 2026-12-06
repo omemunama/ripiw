@@ -8,7 +8,7 @@ import { FeedbackDetail, Inbox, type FeedbackOps } from "./Feedback";
 import { AdminHomePage, CardHomePage } from "./Home";
 import { RequestList, RequestThread, type RequestOps } from "./Requests";
 import { Settings } from "./Settings";
-import { Icon, type IconName } from "./ui";
+import { Icon, RequestPromo, type IconName } from "./ui";
 
 type Session =
   | { kind: "card"; card: CardFull }
@@ -140,8 +140,8 @@ export function App() {
         {active === "home" && <CardHomePage card={card} requestsUnread={reqUnread} />}
         {active === "feedback" && (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
-          : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} />)}
-        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight pro={card.effectivePlan === "pro"} />}
+          : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} footer={<RequestPromo unread={reqUnread} />} />)}
+        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight pro={card.effectivePlan === "pro"} requestsUnread={reqUnread} />}
         {rq ? (rq[1] ? <RequestThread key={rq[1]} id={rq[1]} ops={cardRequestOps} backHref="#/requests" /> : <RequestList ops={cardRequestOps} backHref="#/settings" />)
           : active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} requestsUnread={reqUnread} />}
       </Shell>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_OUTCOMES, FEEDBACK_STATUSES, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, PRIORITIES, contactMessage, normalizeWa, whatsappUrl,
   type FeedbackDetailDto, type FeedbackDto, type FeedbackOutcome, type FeedbackStatus, type FeedbackUpdate,
@@ -68,8 +68,8 @@ export function FeedbackCard({ f, base, showUnit, onAction }: { f: FeedbackDto; 
   );
 }
 
-export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle, freeNote, initialStatus }: {
-  title?: string; ops: FeedbackOps; showUnit?: boolean; periodToggle?: boolean; freeNote?: boolean; initialStatus?: FeedbackStatus | "";
+export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle, freeNote, initialStatus, footer }: {
+  title?: string; ops: FeedbackOps; showUnit?: boolean; periodToggle?: boolean; freeNote?: boolean; initialStatus?: FeedbackStatus | ""; footer?: ReactNode;
 }) {
   const [all, setAll] = useState<FeedbackDto[] | null>(null);
   const [status, setStatus] = useState<FeedbackStatus | "">(initialStatus ?? "");
@@ -165,6 +165,7 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
       </section>
       {toast && <div className="toast" role="status"><span>{toast.text}</span><button className="ghost" onClick={() => void undo()}>Urungkan</button></div>}
       {freeNote && <p className="mut sm">Paket Gratis menampilkan masukan {FREE_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
+      {footer}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AiReportDto, AnalyticsDto, AnalyticsRange, InsightStatsDto } from "@ripiw/shared";
 import { ApiError, api, type Period } from "./api";
-import { Icon, KIND_LABEL, SENTIMENT_LABEL, fmtDuration, pct } from "./ui";
+import { Icon, KIND_LABEL, RequestPromo, SENTIMENT_LABEL, fmtDuration, pct } from "./ui";
 
 const RANGES: { id: AnalyticsRange; label: string }[] = [
   { id: "7d", label: "7 hari" },
@@ -18,13 +18,15 @@ type Props = {
   loadStats: (range: AnalyticsRange, period: Period) => Promise<InsightStatsDto>;
   /** Tampilkan pilihan "tempat saat ini / semua tempat". */
   periodToggle?: boolean;
-  /** Tampilkan bagian AI Insight (laporan mingguan/bulanan) — hanya sesi merchant. */
+  /** Sesi merchant: tampilkan riwayat laporan harian (Pro) dan ajakan mengajukan fitur. */
   insight?: boolean;
-  /** Paket Pro aktif? false = laporan perbaikan terkunci. Default true (admin). */
+  /** Paket Pro aktif? false = laporan harian tidak ditampilkan. Default true (admin). */
   pro?: boolean;
+  /** Sesi merchant: tampilkan ajakan mengajukan fitur di bawah halaman; angka = balasan yang belum dibaca. */
+  requestsUnread?: number;
 };
 
-export function Analytics({ title = "Analitik & AI Insight", loadAnalytics, loadStats, periodToggle, insight, pro = true }: Props) {
+export function Analytics({ title = "Analitik", loadAnalytics, loadStats, periodToggle, insight, pro = true, requestsUnread }: Props) {
   const [range, setRange] = useState<AnalyticsRange>("7d");
   const [period, setPeriod] = useState<Period>("current");
   const [data, setData] = useState<AnalyticsDto | null>(null);
@@ -158,21 +160,10 @@ export function Analytics({ title = "Analitik & AI Insight", loadAnalytics, load
         </>
       )}
 
-      {insight && (pro ? <InsightSection /> : <LockedInsight />)}
+      {insight && pro && <InsightSection />}
       {t && <p className="mut sm">Jumlah ulasan dihitung dari klik tombol “Beri Ulasan di Google Maps”, bukan dari data Google.</p>}
+      {insight && <RequestPromo unread={requestsUnread} />}
     </>
-  );
-}
-
-function LockedInsight() {
-  return (
-    <section id="ai-insight" className="sec">
-      <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
-      <div className="card insight">
-        <span className="mut">Di paket Pro, AI memilah setiap masukan (jenis, sentimen, prioritas), meringkasnya, dan menyusun laporan harian. Setiap 5 masukan baru dirangkum jadi kelebihan, masalah utama, dan saran langkah.</span>
-        <a href="#/settings" className="btn">Lihat paket</a>
-      </div>
-    </section>
   );
 }
 
