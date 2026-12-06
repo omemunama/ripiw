@@ -107,7 +107,7 @@ export function App() {
   useEffect(() => {
     if (kind !== "card" && kind !== "admin") return;
     const p = kind === "card" ? api.cardStats("all", "all") : api.adminStats("all");
-    p.then((s) => setNewCount(s.byStatus.baru), () => {});
+    p.then((s) => setNewCount(kind === "card" ? s.unread : s.byStatus.baru), () => {});
     (kind === "card" ? api.cardRequestsUnread() : api.adminRequestsUnread()).then((r) => setReqUnread(r.n), () => {});
   }, [kind, hash]);
 

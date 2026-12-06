@@ -33,7 +33,7 @@ export const Icon = ({ n, size = 20, fill }: { n: IconName; size?: number; fill?
   </svg>
 );
 
-export const STATUS_LABEL: Record<FeedbackStatus, string> = { baru: "Belum dibaca", diproses: "Sudah dibaca", selesai: "Selesai" };
+export const STATUS_LABEL: Record<FeedbackStatus, string> = { baru: "Baru", diproses: "Ditangani", selesai: "Selesai" };
 export const KIND_LABEL: Record<FeedbackKind, string> = { keluhan: "Keluhan", saran: "Saran", apresiasi: "Apresiasi" };
 export const PRIORITY_LABEL: Record<Priority, string> = { tinggi: "Tinggi", sedang: "Sedang", rendah: "Rendah" };
 export const SENTIMENT_LABEL: Record<Sentiment, string> = { positif: "Positif", campuran: "Campuran", netral: "Netral", negatif: "Negatif" };

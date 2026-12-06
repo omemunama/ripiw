@@ -14,6 +14,10 @@ PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 3
 
 Merchant: Pengaturan → Ajukan fitur (`#/requests`) untuk menulis kebutuhan dan membaca balasan. Admin: Pengaturan → Kotak masuk permintaan (`#/admin/requests`) untuk membalas dan mengatur status (baru, dipertimbangkan, direncanakan, selesai, tidak dilanjutkan). Batas anti-spam: 3 permintaan baru dan 20 pesan per hari per kartu. Balasan admin dan perubahan status dikirim ke Telegram merchant bila terhubung; untuk pemberitahuan ke admin, isi secret opsional `ADMIN_TELEGRAM_CHAT_ID` (chat_id Telegram admin).
 
+## Penanganan masukan
+
+Status penanganan: **Baru → Ditangani → Selesai**. "Sudah dibaca" dicatat terpisah (`feedback.read_at`, terisi saat merchant membuka masukan) dan tidak mengubah status. Tombol WhatsApp di detail membuka pesan dengan teks awal sopan (`contactMessage` di `packages/shared`, tanpa isi masukan dan tanpa menyinggung ulasan) dan mencatat "Sudah dihubungi" di riwayat. Hasil penanganan sekali ketuk (`feedback.outcome`: dihubungi, diperbaiki, tidak perlu tindakan, dicatat) menggantikan keharusan menulis catatan; catatan tetap opsional.
+
 ## Paket Free dan Pro
 
 Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gratis 1 bulan** (`units.trial`). Pro Rp15.000/bulan, ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):

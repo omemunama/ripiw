@@ -122,6 +122,8 @@ export const feedback = sqliteTable(
     analyzedAt: integer("analyzed_at"),
     handledNote: text("handled_note"), // catatan penanganan terakhir
     resolvedAt: integer("resolved_at"),
+    readAt: integer("read_at"), // pertama kali dibuka merchant; null = belum dibaca
+    outcome: text("outcome", { enum: ["dihubungi", "diperbaiki", "tidak_perlu", "dicatat"] }), // hasil penanganan terakhir
     reportId: integer("report_id"), // laporan harian yang sudah mengolah masukan ini; null = belum, 0 = sebelum sistem laporan harian
     createdAt: integer("created_at").notNull().default(now),
   },

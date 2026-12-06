@@ -20,11 +20,11 @@ function Attention({ stats, href, pro }: { stats: InsightStatsDto; href: string;
         <div className="grid2">
           <a href={href} className="stat err">
             <span className="l">Belum dibaca <Icon n="bell" size={18} /></span>
-            <span className="n tnum">{stats.byStatus.baru}</span>
+            <span className="n tnum">{stats.unread}</span>
             <span className="s">{!pro ? "Buka dan baca satu per satu" : hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak"}</span>
           </a>
           <a href={href} className="stat warn">
-            <span className="l">Sudah dibaca <Icon n="clock" size={18} /></span>
+            <span className="l">Ditangani <Icon n="clock" size={18} /></span>
             <span className="n tnum">{stats.byStatus.diproses}</span>
             <span className="s">Belum ditandai selesai</span>
           </a>
@@ -50,7 +50,7 @@ function Summary({ stats, an, pro }: { stats: InsightStatsDto; an: AnalyticsDto;
       <div className="grid2">
         {pro
           ? <div className="stat"><span className="l">Sentimen positif <span className="t-ok"><Icon n="thumb" size={18} /></span></span><span className="n tnum">{pct(stats.positiveShare)}</span><span className="s t-ok">dari {stats.total - stats.unanalyzed} masukan</span></div>
-          : <div className="stat"><span className="l">Masukan diterima <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(stats.total)}</span><span className="s">{stats.byStatus.baru} belum dibaca</span></div>}
+          : <div className="stat"><span className="l">Masukan diterima <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(stats.total)}</span><span className="s">{stats.unread} belum dibaca</span></div>}
         <div className="stat"><span className="l">Total kunjungan <span style={{ color: "var(--primary)" }}><Icon n="qr" size={18} /></span></span><span className="n tnum">{nf.format(t.visits)}</span><span className="s tnum">{t.visitsQr} QR • {t.visitsNfc} NFC • {t.visitsDirect} Langsung</span></div>
         <div className="stat"><span className="l">Total masukan <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(t.feedbacks)}</span><span className="s">{share === null ? "Belum ada kunjungan" : `${pct(share, 1)} dari kunjungan`}</span></div>
         {pro

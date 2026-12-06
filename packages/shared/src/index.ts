@@ -255,6 +255,21 @@ export type Sentiment = (typeof SENTIMENTS)[number];
 export const PRIORITIES = ["tinggi", "sedang", "rendah"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
+/** Hasil penanganan (sekali ketuk). */
+export const FEEDBACK_OUTCOMES = ["dihubungi", "diperbaiki", "tidak_perlu", "dicatat"] as const;
+export type FeedbackOutcome = (typeof FEEDBACK_OUTCOMES)[number];
+export const OUTCOME_LABEL: Record<FeedbackOutcome, string> = {
+  dihubungi: "Sudah dihubungi", diperbaiki: "Sudah diperbaiki", tidak_perlu: "Tidak perlu tindakan", dicatat: "Dicatat untuk perbaikan",
+};
+
+/** Teks awal WhatsApp ke pelanggan yang mengizinkan dihubungi. Sopan, tanpa isi masukan, tanpa menyinggung ulasan Google. */
+export function contactMessage(o: { customerName: string | null; unitName: string; category: string | null }): string {
+  const sapa = o.customerName ? `Halo Kak ${o.customerName}` : "Halo Kak";
+  const topik = o.category ? ` tentang ${o.category.toLowerCase()}` : "";
+  return `${sapa}, kami dari ${o.unitName}. Terima kasih sudah memberi masukan${topik}. Kami ingin memahami lebih jauh dan membantu menyelesaikannya. Boleh ceritakan lebih detail?`;
+}
+export const whatsappUrl = (wa: string, text: string) => `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
+
 export const feedbackStatusSchema = z.object({ status: z.enum(FEEDBACK_STATUSES) });
 /** Perubahan penanganan: status (catatan opsional), koreksi kategori/prioritas. */
 export const feedbackUpdateSchema = z
@@ -263,8 +278,13 @@ export const feedbackUpdateSchema = z
     note: z.string().trim().max(500, "Maksimal 500 karakter").optional(),
     category: z.enum(FEEDBACK_CATEGORIES).optional(),
     priority: z.enum(PRIORITIES).optional(),
+    outcome: z.enum(FEEDBACK_OUTCOMES).optional(),
+    /** Merchant membuka masukan: tandai sudah dibaca (tanpa mengubah status). */
+    read: z.literal(true).optional(),
+    /** Merchant menekan tombol WhatsApp: catat "sudah dihubungi". */
+    contacted: z.literal(true).optional(),
   })
-  .refine((v) => v.status || v.category || v.priority, { message: "Tidak ada perubahan", path: ["form"] });
+  .refine((v) => v.status || v.category || v.priority || v.outcome || v.read || v.contacted, { message: "Tidak ada perubahan", path: ["form"] });
 export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
 /** Riwayat masukan paket Free dibatasi 3 hari (sebelumnya 7). */
@@ -333,6 +353,9 @@ export type FeedbackDto = {
   aiTags: string[];
   handledNote: string | null;
   resolvedAt: number | null;
+  /** Kapan merchant pertama kali membuka masukan ini; null = belum dibaca. */
+  readAt: number | null;
+  outcome: FeedbackOutcome | null;
 };
 
 export type FeedbackHistoryDto = { status: FeedbackStatus; note: string | null; actor: "system" | "merchant" | "admin"; createdAt: number };
@@ -349,6 +372,8 @@ export type InsightStatsDto = {
   prevPositiveShare: number | null;
   complaints: { total: number; resolved: number; avgResolveSeconds: number | null; byCategory: { category: string; n: number }[] };
   byStatus: Record<FeedbackStatus, number>;
+  /** Masukan yang belum pernah dibuka merchant. */
+  unread: number;
   highPriorityNew: number;
 };
 

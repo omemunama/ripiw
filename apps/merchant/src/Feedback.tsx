@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_STATUSES, FREE_FEEDBACK_DAYS, PRIORITIES, normalizeWa,
-  type FeedbackDetailDto, type FeedbackDto, type FeedbackStatus, type FeedbackUpdate,
+  FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_OUTCOMES, FEEDBACK_STATUSES, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, PRIORITIES, contactMessage, normalizeWa, whatsappUrl,
+  type FeedbackDetailDto, type FeedbackDto, type FeedbackOutcome, type FeedbackStatus, type FeedbackUpdate,
 } from "@ripiw/shared";
 import { ApiError, type Period } from "./api";
 import { fmtDateTime } from "./lib";
@@ -15,15 +15,15 @@ export type FeedbackOps = {
   list: (period: Period) => Promise<FeedbackDto[]>;
   get: (id: string) => Promise<FeedbackDetailDto>;
   update: (id: string, upd: FeedbackUpdate) => Promise<FeedbackDetailDto>;
-  /** Membuka detail menandai "Belum dibaca" menjadi "Sudah dibaca" (hanya sesi merchant). */
+  /** Sesi merchant: membuka detail menandai masukan sudah dibaca, dan tombol WhatsApp dicatat sebagai "sudah dihubungi". */
   autoRead?: boolean;
 };
 
 const who = (f: FeedbackDto) => `${f.customerName || "Anonim"}${f.src ? ` • ${SRC_LABEL[f.src]}` : ""}`;
 
-/** Aksi cepat di kartu: belum dibaca -> sudah dibaca; sudah dibaca (keluhan/belum diklasifikasi) -> selesai. */
+/** Aksi cepat di kartu: baru -> ditangani; ditangani (keluhan/belum diklasifikasi) -> selesai. Dibaca dicatat otomatis saat dibuka. */
 export function quickAction(f: Pick<FeedbackDto, "status" | "kind">): { label: string; next: FeedbackStatus } | null {
-  if (f.status === "baru") return { label: "Tandai dibaca", next: "diproses" };
+  if (f.status === "baru") return { label: "Tandai ditangani", next: "diproses" };
   if (f.status === "diproses" && f.kind !== "saran" && f.kind !== "apresiasi") return { label: "Selesai", next: "selesai" };
   return null;
 }
@@ -33,12 +33,13 @@ export function FeedbackCard({ f, base, showUnit, onAction }: { f: FeedbackDto; 
   const act = onAction ? quickAction(f) : null;
   const urgent = f.status === "baru" && f.kind === "keluhan" && f.priority === "tinggi";
   return (
-    <div className={`fb ${f.status === "baru" ? "unread" : f.status === "selesai" ? "done" : ""}`}>
+    <div className={`fb ${f.readAt === null && f.status !== "selesai" ? "unread" : f.status === "selesai" ? "done" : ""}`}>
       <a href={`${base}/${f.id}`} className="fbm">
         <div className="top">
           <div className="tags">
             <span className={`badge ${statusClass(f)}`}>{st}</span>
             {f.category && <span className="badge">{f.category}</span>}
+            {f.outcome && <span className="badge b-ok">{OUTCOME_LABEL[f.outcome]}</span>}
           </div>
           <span className="mut sm tnum" style={{ flex: "none" }}>{relTime(f.createdAt)}</span>
         </div>
@@ -102,12 +103,12 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
     return () => clearTimeout(t);
   }, [toast]);
 
-  const setLocal = (id: string, s: FeedbackStatus) => setAll((cur) => cur && cur.map((x) => (x.id === id ? { ...x, status: s } : x)));
+  const setLocal = (id: string, s: FeedbackStatus) => setAll((cur) => cur && cur.map((x) => (x.id === id ? { ...x, status: s, readAt: x.readAt ?? Math.floor(Date.now() / 1000) } : x)));
   async function act(f: FeedbackDto, next: FeedbackStatus) {
     const prev = f.status;
     setPinned((p) => new Set(p).add(f.id));
     setLocal(f.id, next);
-    setToast({ id: f.id, prev, text: next === "selesai" ? "Ditandai selesai" : "Ditandai sudah dibaca" });
+    setToast({ id: f.id, prev, text: next === "selesai" ? "Ditandai selesai" : "Ditandai ditangani" });
     try { await ops.update(f.id, { status: next }); }
     catch { setLocal(f.id, prev); setToast(null); setError("Gagal mengubah status. Coba lagi."); }
   }
@@ -171,18 +172,19 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
 export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: FeedbackOps; backHref: string }) {
   const [f, setF] = useState<FeedbackDetailDto | null>(null);
   const [status, setStatus] = useState<FeedbackStatus>("baru");
+  const [outcome, setOutcome] = useState<FeedbackOutcome | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState("");
 
-  const sync = useCallback((d: FeedbackDetailDto) => { setF(d); setStatus(d.status); }, []);
+  const sync = useCallback((d: FeedbackDetailDto) => { setF(d); setStatus(d.status); setOutcome(d.outcome); }, []);
   useEffect(() => {
     ops.get(id).then((d) => {
       sync(d);
-      // Merchant membuka masukan = sudah dibaca.
-      if (ops.autoRead && d.status === "baru") ops.update(id, { status: "diproses" }).then(sync, () => {});
+      // Merchant membuka masukan = sudah dibaca (status penanganan tidak berubah).
+      if (ops.autoRead && d.readAt === null) ops.update(id, { read: true }).then(sync, () => {});
     }, () => setError("Masukan tidak ditemukan."));
   }, [ops, id, sync]);
 
@@ -201,6 +203,7 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
     <>
       <div className="sechead">
         <a href={backHref} className="iconbtn sm" aria-label="Kembali ke daftar masukan"><Icon n="back" /></a>
+        {f.outcome && <span className="badge b-ok">{OUTCOME_LABEL[f.outcome]}</span>}
         {f.priority && f.status !== "selesai" && <span className={`badge ${f.priority === "tinggi" ? "b-err" : f.priority === "sedang" ? "b-warn" : "b-ok"}`}>Prioritas {PRIORITY_LABEL[f.priority]}</span>}
       </div>
 
@@ -218,7 +221,14 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
           {f.src && <span className="row" style={{ gap: 4 }}><Icon n="qr" size={16} />Sumber: {SRC_LABEL[f.src]}</span>}
           {f.contactConsent && <span className="row t-ok" style={{ gap: 4 }}><Icon n="done" size={16} />Izinkan dihubungi</span>}
         </div>
-        {wa && <a className="btn good" href={`https://wa.me/${wa}`} target="_blank" rel="noopener"><Icon n="chat" size={18} />Hubungi pelanggan via WhatsApp</a>}
+        {wa && (
+          <a className="btn good" target="_blank" rel="noopener"
+            href={whatsappUrl(wa, contactMessage({ customerName: f.customerName, unitName: f.unitName, category: f.category }))}
+            onClick={() => { if (ops.autoRead) void ops.update(id, { contacted: true }).then(sync, () => {}); }}>
+            <Icon n="chat" size={18} />Hubungi pelanggan via WhatsApp
+          </a>
+        )}
+        {wa && <p className="hint" style={{ margin: 0 }}>Teks sapaan sudah disiapkan dan bisa Anda ubah sebelum dikirim. Menekan tombol ini dicatat sebagai “sudah dihubungi”.</p>}
         {f.customerWa && !f.contactConsent && <p className="hint">Pelanggan mengisi nomor WhatsApp tetapi tidak mengizinkan dihubungi.</p>}
       </section>
 
@@ -269,11 +279,20 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
 
       <section className="sec">
         <h2>Penanganan keluhan</h2>
-        <form className="card" onSubmit={(e) => { e.preventDefault(); void run(() => ops.update(id, { status, note: note.trim() || undefined }), "Penanganan disimpan.").then((ok) => ok && setNote("")); }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); void run(() => ops.update(id, { status, outcome: outcome && outcome !== f.outcome ? outcome : undefined, note: note.trim() || undefined }), "Penanganan disimpan.").then((ok) => ok && setNote("")); }}>
           <div className="stack" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontWeight: 600 }}>Ubah status</span>
             <div className="wf">
               {FEEDBACK_STATUSES.map((s) => <button type="button" key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>{STATUS_LABEL[s]}</button>)}
+            </div>
+          </div>
+          <div className="stack" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontWeight: 600 }}>Hasil <span className="mut" style={{ fontWeight: 400 }}>(opsional)</span></span>
+            <div className="chips" style={{ flexWrap: "wrap", overflowX: "visible" }}>
+              {FEEDBACK_OUTCOMES.map((o) => (
+                <button type="button" key={o} className={outcome === o ? "chip on" : "chip"} aria-pressed={outcome === o}
+                  onClick={() => { setOutcome(outcome === o ? null : o); if (outcome !== o && status === "baru") setStatus("diproses"); }}>{OUTCOME_LABEL[o]}</button>
+              ))}
             </div>
           </div>
           <label className="fld"><span style={{ fontWeight: 600 }}>Catatan penanganan <span className="mut" style={{ fontWeight: 400 }}>(opsional)</span></span>

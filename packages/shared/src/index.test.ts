@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, reportBatchSize, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, contactMessage, whatsappUrl, FEEDBACK_OUTCOMES, reportBatchSize, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -170,4 +170,26 @@ describe("laporan harian", () => {
     expect(REPORT_MAX_FEEDBACK).toBe(30);
   });
   it("ringkasan tren dibuat tiap 7 laporan masukan", () => expect(ROLLUP_EVERY).toBe(7));
+});
+
+describe("penanganan masukan", () => {
+  it("teks WhatsApp memakai nama, toko, dan topik; tidak menyinggung ulasan atau isi masukan", () => {
+    const t = contactMessage({ customerName: "Sari", unitName: "Kopi Senja", category: "Pelayanan" });
+    expect(t).toContain("Halo Kak Sari");
+    expect(t).toContain("Kopi Senja");
+    expect(t).toContain("tentang pelayanan");
+    expect(t.toLowerCase()).not.toMatch(/ulasan|review|bintang|hapus|diskon|gratis/);
+    expect(contactMessage({ customerName: null, unitName: "Kopi Senja", category: null })).toMatch(/^Halo Kak, kami dari Kopi Senja\./);
+  });
+  it("tautan WhatsApp meng-encode teks", () => {
+    expect(whatsappUrl("62812", "a b&c")).toBe("https://wa.me/62812?text=a%20b%26c");
+  });
+  it("pembaruan boleh hanya menandai dibaca, dihubungi, atau hasil; kosong ditolak", () => {
+    expect(feedbackUpdateSchema.safeParse({ read: true }).success).toBe(true);
+    expect(feedbackUpdateSchema.safeParse({ contacted: true }).success).toBe(true);
+    expect(feedbackUpdateSchema.safeParse({ outcome: "diperbaiki" }).success).toBe(true);
+    expect(feedbackUpdateSchema.safeParse({}).success).toBe(false);
+    expect(feedbackUpdateSchema.safeParse({ outcome: "lain" }).success).toBe(false);
+    expect(FEEDBACK_OUTCOMES).toHaveLength(4);
+  });
 });

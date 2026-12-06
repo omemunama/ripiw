@@ -2,7 +2,7 @@
 import { and, count, desc, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  FREE_FEEDBACK_DAYS, SENTIMENTS, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
+  FREE_FEEDBACK_DAYS, OUTCOME_LABEL, SENTIMENTS, type FeedbackOutcome, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
   type FeedbackKind, type FeedbackStatus, type FeedbackUpdate, type InsightStatsDto, type Priority, type Sentiment,
 } from "@ripiw/shared";
 
@@ -22,19 +22,20 @@ const COLS = {
   status: feedback.status, createdAt: feedback.createdAt, src: feedback.src, contactConsent: feedback.contactConsent,
   kind: feedback.kind, sentiment: feedback.sentiment, priority: feedback.priority, aiSummary: feedback.aiSummary,
   aiAction: feedback.aiAction, aiTags: feedback.aiTags, handledNote: feedback.handledNote, resolvedAt: feedback.resolvedAt,
+  readAt: feedback.readAt, outcome: feedback.outcome,
 };
 
 function toDto(r: {
   id: string; unitId: string; unitName: string; category: string | null; message: string; customerName: string | null;
   customerWa: string | null; status: FeedbackStatus; createdAt: number; src: string | null; contactConsent: boolean;
   kind: string | null; sentiment: string | null; priority: string | null; aiSummary: string | null; aiAction: string | null;
-  aiTags: string | null; handledNote: string | null; resolvedAt: number | null;
+  aiTags: string | null; handledNote: string | null; resolvedAt: number | null; readAt: number | null; outcome: string | null;
 }): FeedbackDto {
   let tags: string[] = [];
   try { const t = r.aiTags ? JSON.parse(r.aiTags) : []; if (Array.isArray(t)) tags = t.filter((x) => typeof x === "string"); } catch { /* abaikan */ }
   return {
     ...r, src: (r.src as FeedbackDto["src"]) ?? null, kind: r.kind as FeedbackKind | null, sentiment: r.sentiment as Sentiment | null,
-    priority: r.priority as Priority | null, aiTags: tags,
+    priority: r.priority as Priority | null, aiTags: tags, outcome: r.outcome as FeedbackOutcome | null,
   };
 }
 
@@ -104,11 +105,26 @@ export async function updateFeedback(
   if (upd.category) set.category = upd.category;
   if (upd.priority) set.priority = upd.priority;
   const stmts = [];
-  if (upd.status) {
+  // Dibaca dicatat terpisah dari status; hanya sesi merchant yang menandai (admin yang melihat tidak dihitung).
+  if (actor === "merchant" && cur.readAt === null && (upd.read || upd.status || upd.contacted || upd.outcome)) set.readAt = nowSec();
+
+  // Tombol WhatsApp ditekan: catat "sudah dihubungi"; masukan yang masih baru otomatis menjadi "ditangani".
+  if (upd.contacted) {
+    const st = upd.status ?? (cur.status === "baru" ? "diproses" : cur.status);
+    set.status = st;
+    if (st === "selesai" && cur.status !== "selesai") set.resolvedAt = nowSec();
+    if (!upd.outcome && !cur.outcome) set.outcome = "dihubungi";
+    stmts.push(db.insert(feedbackHistory).values({ feedbackId: id, status: st, note: "Sudah dihubungi via WhatsApp", actor }));
+  }
+  if (upd.status && !upd.contacted) {
     set.status = upd.status;
     set.resolvedAt = upd.status === "selesai" ? nowSec() : null;
-    if (upd.note) set.handledNote = upd.note;
-    stmts.push(db.insert(feedbackHistory).values({ feedbackId: id, status: upd.status, note: upd.note || null, actor }));
+  }
+  if (upd.outcome) set.outcome = upd.outcome;
+  if (upd.status && upd.note) set.handledNote = upd.note;
+  if (!upd.contacted && (upd.status || upd.outcome)) {
+    const note = [upd.outcome ? `Hasil: ${OUTCOME_LABEL[upd.outcome]}` : null, upd.note || null].filter(Boolean).join(" — ") || null;
+    stmts.push(db.insert(feedbackHistory).values({ feedbackId: id, status: upd.status ?? cur.status, note, actor }));
   }
   if (Object.keys(set).length) stmts.push(db.update(feedback).set(set).where(eq(feedback.id, id)));
   if (stmts.length) await db.batch(stmts as [(typeof stmts)[0], ...typeof stmts]);
@@ -181,6 +197,7 @@ export async function feedbackStats(db: Db, opts: { unitId?: string; from: numbe
       baru: countIf(sql`${feedback.status} = 'baru'`),
       diproses: countIf(sql`${feedback.status} = 'diproses'`),
       selesai: countIf(sql`${feedback.status} = 'selesai'`),
+      unread: countIf(sql`${feedback.readAt} is null`),
       tinggiBaru: countIf(sql`${feedback.status} = 'baru' and ${feedback.priority} = 'tinggi'`),
     })
     .from(feedback)
@@ -195,6 +212,7 @@ export async function feedbackStats(db: Db, opts: { unitId?: string; from: numbe
     prevPositiveShare: prev,
     complaints: { total: r.keluhan, resolved: r.resolved, avgResolveSeconds: r.avgResolve === null ? null : Math.round(r.avgResolve), byCategory: cats },
     byStatus: { baru: wl?.baru ?? 0, diproses: wl?.diproses ?? 0, selesai: wl?.selesai ?? 0 },
+    unread: wl?.unread ?? 0,
     highPriorityNew: wl?.tinggiBaru ?? 0,
   };
 }
