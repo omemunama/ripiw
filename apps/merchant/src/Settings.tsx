@@ -24,7 +24,7 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
   const proActive = card.effectivePlan === "pro";
   const expired = !proActive && card.plan === "pro" && !!card.proUntil;
   const daysLeft = proActive ? Math.max(0, Math.ceil((card.proUntil! - Date.now() / 1000) / 86400)) : 0;
-  const quotaOut = card.ai.used >= card.ai.limit;
+  const quotaOut = card.ai.limit > 0 && card.ai.used >= card.ai.limit;
   const [manage, setManage] = useState(false);
   return (
     <>
@@ -46,7 +46,7 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
             </div>
             <button className="sec" onClick={() => setManage(!manage)}>{proActive && !card.trial ? "Kelola" : "Upgrade"}</button>
           </div>
-          {quotaOut && <p className="hint" style={{ margin: 0 }}>Ringkasan otomatis bulan ini sudah habis. Masukan baru tetap masuk dan bisa dibaca seperti biasa{proActive ? "." : "; upgrade ke Pro untuk jatah yang jauh lebih besar."}</p>}
+          {quotaOut && <p className="hint" style={{ margin: 0 }}>Ringkasan otomatis bulan ini sudah habis. Masukan baru tetap masuk dan dikabari lewat Telegram seperti biasa.</p>}
           {proActive && card.trial && daysLeft <= 7 && <p className="hint" style={{ margin: 0 }}>Bulan gratis Pro segera berakhir. Setelah itu akun kembali ke paket Gratis. Data tidak dihapus: masukan lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
           {manage && <p className="hint" style={{ margin: 0 }}><b>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan.</b> Hubungi admin ripiw.id untuk tagihan, lalu kirim bukti transfer. Pro aktif setelah pembayaran dikonfirmasi.</p>}
           {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
@@ -74,7 +74,8 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
 
 const COMPARE: { what: string; free: string; pro: string }[] = [
   { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
-  { what: "Dikabari lewat Telegram", free: "Keluhan berat saja", pro: "Setiap masukan baru" },
+  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan, atau hanya yang berat" },
+  { what: "AI memilah & meringkas masukan", free: "–", pro: "✓ Jenis, prioritas, ringkasan, saran" },
   { what: "Laporan perbaikan dari AI", free: "–", pro: "✓ Tiap minggu & bulan" },
   { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
 ];
@@ -188,8 +189,8 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
 }
 
 const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
-  { key: "high", title: "Keluhan berat saja", sub: "Pesan langsung jika ada keluhan yang mendesak" },
-  { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk", pro: true },
+  { key: "high", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
+  { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
   { key: "weekly", title: "Laporan perbaikan mingguan", sub: "Setiap Senin pukul 08:00 WIB", pro: true },
   { key: "monthly", title: "Laporan perbaikan bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB", pro: true },
 ];
@@ -239,7 +240,7 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
           </div>
         ) : (
           <>
-            <span className="mut">Terima keluhan penting langsung di Telegram. Notifikasi setiap masukan dan laporan perbaikan tersedia di Pro.</span>
+            <span className="mut">Terima setiap masukan pelanggan langsung di Telegram. Di Pro, AI memilah dan meringkasnya, dan Anda bisa memilih hanya yang berat.</span>
             <button className="block" onClick={() => void connect()}><Icon n="send" size={18} />{waiting ? "Menunggu Start di Telegram…" : "Hubungkan Telegram"}</button>
           </>
         )}
@@ -248,10 +249,15 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
         <div className="divider" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {TOGGLES.map((t) => {
             const locked = !!t.pro && card.effectivePlan !== "pro";
+            // Free tanpa AI: pilihan "keluhan berat" tidak ada; satu saklar "semua masukan" mewakili keduanya.
+            const free = card.effectivePlan !== "pro";
+            const checked = t.key === "all" && free ? card.notify.all || card.notify.high : !locked && card.notify[t.key];
+            const patch = (v: boolean) => (t.key === "all" && free ? { all: v, high: v } : { [t.key]: v });
+            if (t.key === "high" && free) return null;
             return (
               <label key={t.key} className="switch" style={locked ? { opacity: 0.6 } : undefined}>
                 <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}{locked && <span className="badge b-sec" style={{ marginLeft: 6 }}>Pro</span>}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
-                <input type="checkbox" checked={!locked && card.notify[t.key]} disabled={busy || locked} onChange={(e) => void run(() => api.setNotify({ [t.key]: e.target.checked }), "")} />
+                <input type="checkbox" checked={checked} disabled={busy || locked} onChange={(e) => void run(() => api.setNotify(patch(e.target.checked)), "")} />
               </label>
             );
           })}

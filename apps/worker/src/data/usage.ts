@@ -33,7 +33,9 @@ export const aiLimitFor = (unit: Pick<Unit, "plan" | "proUntil">) => PLAN_LIMITS
 
 /** Masih boleh menganalisis satu masukan lagi bulan ini? */
 export async function aiAllowed(db: Db, unit: Unit): Promise<boolean> {
-  return (await aiUsedThisMonth(db, unit.id)) < aiLimitFor(unit);
+  const limit = aiLimitFor(unit);
+  if (limit <= 0) return false; // paket tanpa AI (Free): lewati tanpa menyentuh DB
+  return (await aiUsedThisMonth(db, unit.id)) < limit;
 }
 
 export type AiUsageSummary = AiUsageDto;

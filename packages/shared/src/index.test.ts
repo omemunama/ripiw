@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -126,5 +126,34 @@ describe("paket Free/Pro", () => {
     expect(PLAN_LIMITS.free.aiPerMonth).toBeLessThan(PLAN_LIMITS.pro.aiPerMonth);
     expect(PLAN_LIMITS.free.reports).toBe(false);
     expect(PLAN_LIMITS.pro.reports).toBe(true);
+  });
+});
+
+describe("notifikasi masukan baru", () => {
+  const base = { notifyAll: false, notifyHigh: true, analyzed: false, priority: null as string | null };
+  it("Free tidak memakai AI dan kuota AI-nya 0", () => {
+    expect(PLAN_LIMITS.free.aiPerMonth).toBe(0);
+    expect(PLAN_LIMITS.pro.aiPerMonth).toBeGreaterThan(0);
+  });
+  it("Free dikabari untuk setiap masukan walau tanpa analisis", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "free" })).toBe(true);
+    expect(shouldNotifyFeedback({ ...base, plan: "free", notifyHigh: false, notifyAll: true })).toBe(true);
+  });
+  it("Free diam bila semua pilihan notifikasi dimatikan", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "free", notifyHigh: false, notifyAll: false })).toBe(false);
+  });
+  it("Pro 'semua masukan' dikabari untuk apa pun", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", notifyAll: true, analyzed: true, priority: "rendah" })).toBe(true);
+  });
+  it("Pro 'keluhan berat' hanya untuk prioritas tinggi", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", analyzed: true, priority: "tinggi" })).toBe(true);
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", analyzed: true, priority: "sedang" })).toBe(false);
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", analyzed: true, priority: "rendah" })).toBe(false);
+  });
+  it("Pro belum teranalisis (AI gagal/kuota habis) tetap dikabari agar tidak lolos", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", analyzed: false })).toBe(true);
+  });
+  it("Pro dengan semua pilihan mati tidak dikabari", () => {
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", notifyHigh: false, analyzed: true, priority: "tinggi" })).toBe(false);
   });
 });

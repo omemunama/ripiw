@@ -279,12 +279,27 @@ export const PRO_PRICE_IDR = 15000;
  * Batas per paket. Halaman pelanggan (scan, review, form masukan) TIDAK pernah dibatasi:
  * kartu tercetak harus selalu berfungsi dan tidak boleh menahan pelanggan dari Google.
  * aiPerMonth: jumlah analisis masukan oleh AI per bulan kalender WIB (masukan tetap tersimpan walau tanpa analisis).
+ * Free tidak memakai AI sama sekali (0), tetapi tetap dikabari lewat Telegram untuk setiap masukan; Pro memakai AI
+ * untuk memilah, memberi prioritas, dan meringkas.
  */
 export const PLAN_LIMITS = {
-  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 15, reports: false, notifyAll: false, rangeDays: null as number | null },
+  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 0, reports: false, notifyAll: true, rangeDays: null as number | null },
   pro: { historyDays: null as number | null, aiPerMonth: 300, reports: true, notifyAll: true, rangeDays: null as number | null },
 } as const;
 export type PlanKey = keyof typeof PLAN_LIMITS;
+
+/**
+ * Perlu mengabari merchant lewat Telegram untuk masukan baru?
+ * - Free (tanpa AI): setiap masukan, tanpa dipilah; cukup salah satu pilihan notifikasi aktif.
+ * - Pro: semua masukan bila "semua" aktif; bila hanya "keluhan berat", kirim saat AI menilai prioritas tinggi
+ *   atau saat masukan belum bisa dianalisis (AI gagal/kuota habis), agar tidak ada keluhan yang lolos.
+ */
+export function shouldNotifyFeedback(o: { plan: PlanKey; notifyAll: boolean; notifyHigh: boolean; analyzed: boolean; priority: string | null }): boolean {
+  if (o.plan === "free") return o.notifyAll || o.notifyHigh;
+  if (o.notifyAll) return true;
+  if (!o.notifyHigh) return false;
+  return !o.analyzed || o.priority === "tinggi";
+}
 
 export type AiUsageDto = {
   month: string;

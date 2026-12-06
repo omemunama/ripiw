@@ -21,11 +21,11 @@ Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gr
 | | Free | Pro |
 |---|---|---|
 | Riwayat masukan | 7 hari | tanpa batas |
-| Analisis AI per masukan | 15/bulan | 300/bulan |
+| Analisis AI per masukan (jenis, prioritas, ringkasan, saran) | tidak (0) | 300/bulan |
 | Laporan AI mingguan/bulanan | tidak | ya |
-| Telegram | keluhan prioritas tinggi | + semua masukan, laporan |
+| Telegram | setiap masukan baru, apa adanya (tanpa dipilah) | setiap masukan, atau hanya yang diprioritaskan AI; plus laporan |
 
-Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Masukan di atas kuota AI tetap tersimpan, hanya tanpa ringkasan. Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
+Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Free tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Pro di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
 
 ## Struktur
 - `apps/worker` — Hono di Workers: halaman pelanggan (`/{kode}`), aktivasi, API (`/api/card/*`, `/api/admin/*`), penyaji PWA

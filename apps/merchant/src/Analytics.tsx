@@ -102,7 +102,7 @@ export function Analytics({ title = "Analitik & AI Insight", loadAnalytics, load
         </section>
       )}
 
-      {stats && (
+      {stats && pro && (
         <>
           <section className="sec">
             <h2>Kepuasan pelanggan</h2>
@@ -169,7 +169,7 @@ function LockedInsight() {
     <section id="ai-insight" className="sec">
       <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
       <div className="card insight">
-        <span className="mut">Laporan perbaikan mingguan dan bulanan (kelebihan, masalah utama, dan saran langkah) tersedia di paket Pro.</span>
+        <span className="mut">Di paket Pro, AI memilah setiap masukan (jenis, sentimen, prioritas), meringkasnya, dan membuat laporan perbaikan mingguan dan bulanan berisi kelebihan, masalah utama, dan saran langkah.</span>
         <a href="#/settings" className="btn">Lihat paket</a>
       </div>
     </section>
