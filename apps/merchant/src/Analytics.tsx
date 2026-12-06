@@ -169,67 +169,71 @@ function LockedInsight() {
     <section id="ai-insight" className="sec">
       <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
       <div className="card insight">
-        <span className="mut">Di paket Pro, AI memilah setiap masukan (jenis, sentimen, prioritas), meringkasnya, dan membuat laporan perbaikan mingguan dan bulanan berisi kelebihan, masalah utama, dan saran langkah.</span>
+        <span className="mut">Di paket Pro, AI memilah setiap masukan (jenis, sentimen, prioritas), meringkasnya, dan menyusun laporan harian. Setiap 5 masukan baru dirangkum jadi kelebihan, masalah utama, dan saran langkah.</span>
         <a href="#/settings" className="btn">Lihat paket</a>
       </div>
     </section>
   );
 }
 
-function InsightSection() {
-  const [p, setP] = useState<"weekly" | "monthly">("weekly");
-  const [report, setReport] = useState<AiReportDto | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 
+function AiBlocks({ ai }: { ai: NonNullable<AiReportDto["ai"]> }) {
+  return (
+    <>
+      <p style={{ margin: 0 }}>{ai.summary}</p>
+      {ai.strengths.length > 0 && <div className="blk g"><b>Kelebihan bisnis</b><ul>{ai.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {ai.problems.length > 0 && <div className="blk r"><b>Masalah utama</b><ul>{ai.problems.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {ai.recommendations.length > 0 && <div className="blk b"><b>Rekomendasi perbaikan</b><ul>{ai.recommendations.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+    </>
+  );
+}
+
+function ReportItem({ r }: { r: AiReportDto }) {
+  if (r.period === "summary" && r.ai) {
+    return (
+      <div className="card insight">
+        <div className="row mut sm tnum" style={{ justifyContent: "space-between" }}>
+          <span style={{ fontWeight: 600 }}>Ringkasan 7 laporan • {dm(r.periodStart)} – {dm(r.periodEnd)}</span><span>{r.feedbackCount} masukan</span>
+        </div>
+        <AiBlocks ai={r.ai} />
+      </div>
+    );
+  }
+  const s = r.stats;
+  return (
+    <div className="card insight">
+      <div className="row mut sm tnum" style={{ justifyContent: "space-between" }}>
+        <span style={{ fontWeight: 600 }}>Laporan harian • {dm(r.periodStart)}</span>
+        {r.ai && <span>{r.feedbackCount} masukan dirangkum</span>}
+      </div>
+      {s && <span className="sm tnum">{s.visits} kunjungan • {s.reviewClicks} klik ulasan • {s.feedbacks} masukan</span>}
+      {r.ai && (
+        <details>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>{r.ai.summary}</summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}><AiBlocks ai={{ ...r.ai, summary: "" }} /></div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function InsightSection() {
+  const [items, setItems] = useState<AiReportDto[] | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    setReport(undefined); setError("");
-    api.cardReport(p).then((r) => live && setReport(r), () => live && setReport(null));
+    api.cardReports().then((r) => live && setItems(r), () => live && setItems(null));
     return () => { live = false; };
-  }, [p]);
-
-  async function make() {
-    setBusy(true); setError("");
-    try { setReport(await api.makeCardReport(p)); }
-    catch (e) { setError(e instanceof ApiError ? e.message : "Gagal membuat laporan."); }
-    finally { setBusy(false); }
-  }
+  }, []);
 
   return (
     <section id="ai-insight" className="sec">
-      <div className="sechead">
-        <div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>AI Insight</h2></div>
-        <div className="seg">
-          <button className={p === "weekly" ? "on" : ""} onClick={() => setP("weekly")}>Mingguan</button>
-          <button className={p === "monthly" ? "on" : ""} onClick={() => setP("monthly")}>Bulanan</button>
-        </div>
-      </div>
-      <div className="card insight">
-        {report === undefined && <span className="mut">Memuat…</span>}
-        {report === null && (
-          <>
-            <span className="mut">Belum ada laporan {p === "weekly" ? "mingguan" : "bulanan"}. Laporan dibuat otomatis {p === "weekly" ? "tiap Senin" : "tiap tanggal 1"} pukul 08:00 WIB, atau buat sekarang dari masukan {p === "weekly" ? "7" : "30"} hari terakhir.</span>
-            <button onClick={() => void make()} disabled={busy}><Icon n="spark" size={18} />{busy ? "Membuat…" : "Buat laporan sekarang"}</button>
-            {error && <p className="err" style={{ margin: 0 }}>{error}</p>}
-          </>
-        )}
-        {report && (
-          <>
-            <div className="row mut sm tnum" style={{ justifyContent: "space-between" }}>
-              <span style={{ fontWeight: 600 }}>{report.periodStart} s/d {report.periodEnd}</span><span>{report.feedbackCount} masukan dianalisis</span>
-            </div>
-            <p style={{ margin: 0 }}>{report.summary}</p>
-            {report.strengths.length > 0 && <div className="blk g"><b>Kelebihan bisnis</b><ul>{report.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
-            {report.problems.length > 0 && <div className="blk r"><b>Masalah utama</b><ul>{report.problems.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
-            {report.recommendations.length > 0 && <div className="blk b"><b>Rekomendasi perbaikan</b><ul>{report.recommendations.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
-            {report.periodEnd < new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()) && (
-              <button className="sec" onClick={() => void make()} disabled={busy}>{busy ? "Memperbarui…" : "Buat laporan terbaru"}</button>
-            )}
-            {error && <p className="err" style={{ margin: 0 }}>{error}</p>}
-          </>
-        )}
-      </div>
+      <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>Laporan harian</h2></div></div>
+      <p className="hint" style={{ margin: 0 }}>Dibuat tiap pagi pukul 08:00 WIB bila ada aktivitas hari sebelumnya. Rangkuman AI muncul setelah 5 masukan baru terkumpul, dan setiap 7 rangkuman digabung menjadi satu ringkasan tren.</p>
+      {items === undefined && <div className="card"><span className="mut">Memuat…</span></div>}
+      {items === null && <div className="card"><span className="err">Gagal memuat laporan.</span></div>}
+      {items && items.length === 0 && <div className="card insight"><span className="mut">Belum ada laporan. Laporan pertama muncul besok pagi bila hari ini ada kunjungan atau masukan.</span></div>}
+      {items && items.map((r) => <ReportItem key={r.id} r={r} />)}
     </section>
   );
 }

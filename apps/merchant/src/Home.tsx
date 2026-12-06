@@ -76,33 +76,33 @@ function InsightCard({ r, pro }: { r: AiReportDto | null; pro: boolean }) {
     return (
       <section className="sec" aria-labelledby="ins">
         <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
-        <div className="card"><span className="mut">Laporan perbaikan mingguan dan bulanan dari AI tersedia di paket Pro.</span><a href="#/settings" className="btn">Lihat paket</a></div>
+        <div className="card"><span className="mut">Laporan harian dan rangkuman masukan dari AI tersedia di paket Pro.</span><a href="#/settings" className="btn">Lihat paket</a></div>
       </section>
     );
   }
   return (
     <section className="sec" aria-labelledby="ins">
       <div className="sechead">
-        <div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">AI Insight terbaru</h2></div>
+        <div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">Rangkuman AI terbaru</h2></div>
         {r && <span className="mut sm tnum">{r.periodStart.slice(8)}/{r.periodStart.slice(5, 7)}–{r.periodEnd.slice(8)}/{r.periodEnd.slice(5, 7)}</span>}
       </div>
       <div className="card">
-        {r ? (
+        {r?.ai ? (
           <>
-            <p style={{ margin: 0 }}>{r.summary}</p>
+            <p style={{ margin: 0 }}>{r.ai.summary}</p>
             <div className="callout" style={{ background: "var(--low)", color: "var(--ink)", gap: 8 }}>
-              {r.strengths[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-ok"><Icon n="thumb" size={18} /></span><span className="sm"><b>Kelebihan:</b> {r.strengths.slice(0, 2).join(", ")}</span></div>}
-              {r.recommendations[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-warn"><Icon n="bulb" size={18} /></span><span className="sm"><b>Saran:</b> {r.recommendations[0]}</span></div>}
+              {r.ai.strengths[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-ok"><Icon n="thumb" size={18} /></span><span className="sm"><b>Kelebihan:</b> {r.ai.strengths.slice(0, 2).join(", ")}</span></div>}
+              {r.ai.recommendations[0] && <div className="row" style={{ alignItems: "flex-start" }}><span className="t-warn"><Icon n="bulb" size={18} /></span><span className="sm"><b>Saran:</b> {r.ai.recommendations[0]}</span></div>}
             </div>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="mut sm tnum">Dari {r.feedbackCount} masukan dianalisis</span>
-              <a href="#/analytics" style={{ color: "var(--primary)", fontWeight: 600, fontSize: 12 }}>Lihat laporan ›</a>
+              <span className="mut sm tnum">Dari {r.feedbackCount} masukan dirangkum</span>
+              <a href="#/analytics" style={{ color: "var(--primary)", fontWeight: 600, fontSize: 12 }}>Riwayat laporan ›</a>
             </div>
           </>
         ) : (
           <>
-            <span className="mut">Belum ada laporan. Laporan mingguan dibuat otomatis tiap Senin pukul 08:00 WIB, atau buat sekarang di halaman Analitik.</span>
-            <a className="btn" href="#/analytics">Buka Analitik</a>
+            <span className="mut">Belum ada rangkuman. Laporan harian dibuat otomatis tiap pagi pukul 08:00 WIB, dan rangkuman AI muncul setelah 5 masukan baru terkumpul.</span>
+            <a className="btn" href="#/analytics">Lihat laporan harian</a>
           </>
         )}
       </div>

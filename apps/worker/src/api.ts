@@ -15,13 +15,12 @@ import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedba
 import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
 import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
-import { generateReport, latestReport, type Period as ReportPeriod } from "./data/reports";
+import { latestReport, listReports } from "./data/reports";
 import {
   adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, disconnectTelegram, getUnitByLogin, getUnitBySlug,
   listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto, cardDto,
   updateSettings, verifyPin,
 } from "./data/units";
-import { notifyReport } from "./notify";
 import {
   handleTelegramUpdate, notifyUnit, setTelegramWebhook, telegramLink, telegramReady, telegramWebhookInfo,
 } from "./telegram";
@@ -222,7 +221,7 @@ card.patch("/notify", async (c) => {
   const db = dbOf(c);
   const unit = c.get("card");
   const lim = PLAN_LIMITS[planOf(unit)];
-  if ((parsed.data.all && !lim.notifyAll) || ((parsed.data.weekly || parsed.data.monthly) && !lim.reports)) {
+  if ((parsed.data.all && !lim.notifyAll) || (parsed.data.daily && !lim.reports)) {
     return c.json({ errors: { form: "Fitur ini khusus paket Pro." }, locked: true }, 403);
   }
   await setNotify(db, unit.id, parsed.data);
@@ -359,34 +358,16 @@ card.get("/home", async (c) => {
   const [an, stats, report, recent] = await Promise.all([
     analytics(db, "7d", { unitId: u.id, since }),
     feedbackStats(db, { unitId: u.id, from: statsFrom("7d", since) }),
-    isProActive(u) ? latestReport(db, u.id, "weekly") : Promise.resolve(null),
+    isProActive(u) ? latestReport(db, u.id) : Promise.resolve(null),
     listFeedback(db, { unitId: u.id, since, limit: 3, order: "recent" }),
   ]);
   return c.json({ analytics: an, stats, report, recent });
 });
 
-const pickPeriod = (v: string): ReportPeriod | null => (v === "weekly" || v === "monthly" ? v : null);
-
-card.get("/reports/:period", async (c) => {
-  const p = pickPeriod(c.req.param("period"));
-  if (!p) return c.json({ error: "not_found" }, 404);
-  if (!isProActive(c.get("card"))) return c.json(null);
-  return c.json(await latestReport(dbOf(c), c.get("card").id, p));
-});
-
-// Buat laporan sekarang (satu per jendela; pemanggilan ulang pada jendela yang sama mengembalikan laporan yang ada).
-card.post("/reports/:period", async (c) => {
-  const p = pickPeriod(c.req.param("period"));
-  if (!p) return c.json({ error: "not_found" }, 404);
-  const db = dbOf(c);
-  const unit = c.get("card");
-  if (!isProActive(unit)) return c.json({ errors: { form: "Laporan AI khusus paket Pro." }, locked: true }, 403);
-  const r = await generateReport(c.env, db, unit, p, "manual");
-  if (!r.ok) return c.json({ errors: { form: r.error } }, 422);
-  if (r.created && unit.tgChatId && (p === "weekly" ? unit.notifyWeekly : unit.notifyMonthly)) {
-    c.executionCtx.waitUntil(notifyReport(c.env, db, unit, r.report).then(() => undefined));
-  }
-  return c.json(r.report);
+// Riwayat laporan harian dan rangkuman (khusus Pro). Laporan dibuat otomatis oleh cron harian, tidak ada pembuatan manual.
+card.get("/reports", async (c) => {
+  if (!isProActive(c.get("card"))) return c.json([]);
+  return c.json(await listReports(dbOf(c), c.get("card").id));
 });
 
 card.get("/analytics", async (c) =>

@@ -122,9 +122,11 @@ export const feedback = sqliteTable(
     analyzedAt: integer("analyzed_at"),
     handledNote: text("handled_note"), // catatan penanganan terakhir
     resolvedAt: integer("resolved_at"),
+    reportId: integer("report_id"), // laporan harian yang sudah mengolah masukan ini; null = belum, 0 = sebelum sistem laporan harian
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [
+    index("feedback_report_idx").on(t.unitId, t.reportId),
     index("feedback_unit_created_idx").on(t.unitId, t.createdAt),
     index("feedback_ip_created_idx").on(t.ipHash, t.createdAt),
   ],
@@ -150,11 +152,12 @@ export const aiReports = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
-    period: text("period", { enum: ["weekly", "monthly"] }).notNull(),
+    period: text("period", { enum: ["daily", "summary", "weekly", "monthly"] }).notNull(), // weekly/monthly = riwayat lama, tidak lagi dibuat
+    rollupId: integer("rollup_id"), // laporan harian ber-AI yang sudah dirangkum ke laporan "summary" ini
     periodStart: text("period_start").notNull(),
     periodEnd: text("period_end").notNull(),
     feedbackCount: integer("feedback_count").notNull(),
-    content: text("content").notNull(), // JSON: { summary, strengths[], problems[], recommendations[] }
+    content: text("content").notNull(), // daily: { stats, ai? }; summary: { ai }; lama: { summary, strengths[], problems[], recommendations[] }
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [uniqueIndex("ai_reports_unique").on(t.unitId, t.period, t.periodStart)],

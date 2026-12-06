@@ -22,7 +22,7 @@ Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gr
 |---|---|---|
 | Riwayat masukan | 7 hari | tanpa batas |
 | Analisis AI per masukan (jenis, prioritas, ringkasan, saran) | tidak (0) | 300/bulan |
-| Laporan AI mingguan/bulanan | tidak | ya |
+| Laporan harian + rangkuman AI | tidak | ya |
 | Telegram | setiap masukan baru, apa adanya (tanpa dipilah) | setiap masukan, atau hanya yang diprioritaskan AI; plus laporan |
 
 Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Free tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Pro di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
@@ -54,7 +54,7 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 
 **Notifikasi Telegram (opsional)**: buat bot lewat @BotFather, lalu `wrangler secret put` untuk `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (tanpa @), dan `TELEGRAM_WEBHOOK_SECRET` (teks acak). Setelah deploy, buka dasbor admin → Pengaturan → **Daftarkan webhook**. Tanpa rahasia ini fitur Telegram otomatis mati.
 
-**AI**: analisis masukan dan laporan memakai Workers AI (binding `AI` di `wrangler.jsonc`, tanpa kunci tambahan). Laporan mingguan/bulanan dijalankan Cron Trigger (`triggers.crons`, 01:00 UTC = 08:00 WIB).
+**AI**: analisis masukan dan laporan memakai Workers AI (binding `AI` di `wrangler.jsonc`, tanpa kunci tambahan). Laporan harian dijalankan Cron Trigger (`triggers.crons`, 01:00 UTC = 08:00 WIB, untuk hari kemarin): statistik harian bila ada aktivitas, ditambah rangkuman AI bila ada >= 5 masukan yang belum diolah (maks 30 per laporan; yang sudah diolah ditandai `feedback.report_id`). Setiap 7 laporan ber-AI dirangkum lagi menjadi satu ringkasan tren (`period = summary`). Laporan mingguan/bulanan lama tersimpan tetapi tidak lagi dibuat atau ditampilkan.
 **`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
 
 ### Saat nanti punya domain

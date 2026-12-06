@@ -1,6 +1,6 @@
 // Pesan notifikasi Telegram: masukan baru dan laporan AI.
 import type { Db } from "@ripiw/db";
-import type { AiReportDto, FeedbackDto } from "@ripiw/shared";
+import { ROLLUP_EVERY, type AiReportDto, type FeedbackDto } from "@ripiw/shared";
 import { notifyUnit, sendTelegram, tgEscape as e } from "./telegram";
 import type { Bindings, Unit } from "./env";
 
@@ -34,12 +34,16 @@ export async function notifyNewFeedback(env: Bindings, db: Db, unit: Unit, f: Fe
 
 export async function notifyReport(env: Bindings, db: Db, unit: Unit, r: AiReportDto) {
   const list = (t: string, a: string[]) => (a.length ? [``, `<b>${t}</b>`, ...a.map((x) => `• ${e(x)}`)] : []);
-  const lines = [
-    `📊 <b>Laporan ${r.period === "weekly" ? "mingguan" : "bulanan"}</b> — ${e(unit.name ?? unit.slug)}`,
-    `${r.periodStart} s/d ${r.periodEnd} • ${r.feedbackCount} masukan`,
-    "", e(r.summary),
-    ...list("Kelebihan", r.strengths), ...list("Masalah utama", r.problems), ...list("Rekomendasi", r.recommendations),
-  ];
+  const name = e(unit.name ?? unit.slug);
+  const lines: string[] = [];
+  if (r.period === "summary") {
+    lines.push(`📈 <b>Ringkasan ${ROLLUP_EVERY} laporan masukan</b> — ${name}`, `${r.periodStart} s/d ${r.periodEnd} • ${r.feedbackCount} masukan`);
+  } else {
+    lines.push(`📊 <b>Laporan harian</b> — ${name}`, r.periodStart);
+    if (r.stats) lines.push(`${r.stats.visits} kunjungan • ${r.stats.reviewClicks} klik ulasan • ${r.stats.feedbacks} masukan`);
+    if (r.ai) lines.push(`${r.feedbackCount} masukan dirangkum AI`);
+  }
+  if (r.ai) lines.push("", e(r.ai.summary), ...list("Kelebihan", r.ai.strengths), ...list("Masalah utama", r.ai.problems), ...list("Rekomendasi", r.ai.recommendations));
   const base = dashboardBase(env);
   if (base) lines.push("", `<a href="${base}#/analytics">Lihat di dasbor</a>`);
   return notifyUnit(env, db, unit, lines.join("\n"));

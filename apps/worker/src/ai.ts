@@ -94,10 +94,26 @@ export type ReportItem = { message: string; kind: string | null; sentiment: stri
 export async function generateReportContent(env: Bindings, items: ReportItem[], label: string, meter?: Meter): Promise<ReportContent | null> {
   const system = `Kamu analis yang membantu pemilik usaha kecil di Indonesia memahami masukan pelanggan. ${SAFETY}
 Skema JSON:
-{"summary":"2 kalimat ringkasan, maks 300 karakter","strengths":["maks 3 kelebihan"],"problems":["maks 3 masalah utama, urut dari paling sering"],"recommendations":["maks 3 rekomendasi konkret yang bisa dilakukan minggu ini"]}
+{"summary":"2 kalimat ringkasan, maks 300 karakter","strengths":["maks 3 kelebihan"],"problems":["maks 3 masalah utama, urut dari paling sering"],"recommendations":["maks 3 rekomendasi konkret yang bisa dilakukan dalam waktu dekat"]}
 Hanya simpulkan dari data. Jangan menyarankan memberi hadiah atau diskon untuk ulasan, dan jangan menyarankan meminta ulasan hanya dari pelanggan yang puas. Gunakan bahasa Indonesia yang sederhana.`;
   const lines = items.slice(0, 60).map((i, n) => `${n + 1}. [${[i.kind, i.sentiment, i.category].filter(Boolean).join("/") || "-"}] ${i.message.replace(/\s+/g, " ").slice(0, 280)}`);
   const r = (await runJson(env, system, `Periode: ${label}\n<data>\n${lines.join("\n")}\n</data>`, 700, meter)) as Record<string, unknown> | null;
+  if (!r) return null;
+  const summary = text(r.summary, 400);
+  if (!summary) return null;
+  return { summary, strengths: list(r.strengths, 3, 160), problems: list(r.problems, 3, 160), recommendations: list(r.recommendations, 3, 200) };
+}
+
+export type RollupInput = { start: string; end: string; summary: string; strengths: string[]; problems: string[]; recommendations: string[] };
+
+/** Rangkuman tren dari beberapa laporan masukan (bukan dari masukan mentah, jadi masukannya kecil). */
+export async function generateRollupContent(env: Bindings, reports: RollupInput[], meter?: Meter): Promise<ReportContent | null> {
+  const system = `Kamu analis yang membantu pemilik usaha kecil di Indonesia melihat tren dari beberapa laporan masukan pelanggan. ${SAFETY}
+Skema JSON:
+{"summary":"2 kalimat tren secara keseluruhan, maks 300 karakter","strengths":["maks 3 kelebihan yang konsisten"],"problems":["maks 3 masalah yang berulang, urut dari paling sering muncul"],"recommendations":["maks 3 rekomendasi konkret"]}
+Hanya simpulkan dari data. Jangan menyarankan memberi hadiah atau diskon untuk ulasan, dan jangan menyarankan meminta ulasan hanya dari pelanggan yang puas. Gunakan bahasa Indonesia yang sederhana.`;
+  const lines = reports.map((r, n) => `Laporan ${n + 1} (${r.start} s/d ${r.end}): ${r.summary}\n  Kelebihan: ${r.strengths.join("; ") || "-"}\n  Masalah: ${r.problems.join("; ") || "-"}\n  Saran: ${r.recommendations.join("; ") || "-"}`);
+  const r = (await runJson(env, system, `Rentang: ${reports[0]?.start} s/d ${reports[reports.length - 1]?.end}\n<data>\n${lines.join("\n")}\n</data>`, 700, meter)) as Record<string, unknown> | null;
   if (!r) return null;
   const summary = text(r.summary, 400);
   if (!summary) return null;

@@ -76,7 +76,7 @@ const COMPARE: { what: string; free: string; pro: string }[] = [
   { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
   { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru" },
   { what: "AI memilah & meringkas masukan", free: "–", pro: "✓ Jenis, prioritas, ringkasan & saran" },
-  { what: "Laporan perbaikan dari AI", free: "–", pro: "✓ Tiap minggu & bulan" },
+  { what: "Laporan harian & rangkuman AI", free: "–", pro: "✓ Statistik harian; rangkuman AI tiap 5 masukan" },
   { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
 ];
 
@@ -191,8 +191,7 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
 const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
   { key: "high", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
   { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
-  { key: "weekly", title: "Laporan perbaikan mingguan", sub: "Setiap Senin pukul 08:00 WIB", pro: true },
-  { key: "monthly", title: "Laporan perbaikan bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB", pro: true },
+  { key: "daily", title: "Laporan harian", sub: "Setiap pagi pukul 08:00 WIB bila ada aktivitas; rangkuman AI setelah 5 masukan baru terkumpul", pro: true },
 ];
 
 function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {

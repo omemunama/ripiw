@@ -28,9 +28,9 @@
   // Workers AI: analisis masukan dan laporan. Jatah gratis harian; di luar jatah ditagih per pemakaian.
   "ai": { "binding": "AI" },
 
-  // Laporan AI: mingguan (Senin 08:00 WIB) dan bulanan (tanggal 1, 08:00 WIB) = 01:00 UTC; diulang tiap 10 menit
-  // selama sejam agar semua kartu terproses (lihat src/cron.ts). Harus sama dengan CRON_WEEKLY/CRON_MONTHLY.
-  "triggers": { "crons": ["*/10 1 * * 1", "*/10 1 1 * *"] },
+  // Laporan harian Pro: tiap hari 08:00 WIB = 01:00 UTC; diulang tiap 10 menit selama sejam agar semua kartu
+  // terproses (lihat src/cron.ts). Harus sama dengan CRON_DAILY.
+  "triggers": { "crons": ["*/10 1 * * *"] },
 
   "vars": {
     "APP_HOST": "app.ripiw.id",

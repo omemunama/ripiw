@@ -43,6 +43,13 @@
       "when": 1796457284182,
       "tag": "0005_classy_mandarin",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796568354859,
+      "tag": "0006_glossy_jackpot",
+      "breakpoints": true
     }
   ]
 }

@@ -124,9 +124,9 @@ export const changePinSchema = z.object({ currentPin: pinSchema, newPin: pinSche
   message: "PIN baru harus berbeda", path: ["newPin"],
 });
 export const notifySchema = z.object({
-  high: z.boolean().optional(), all: z.boolean().optional(), weekly: z.boolean().optional(), monthly: z.boolean().optional(),
+  high: z.boolean().optional(), all: z.boolean().optional(), daily: z.boolean().optional(),
 });
-export type NotifyPrefs = { high: boolean; all: boolean; weekly: boolean; monthly: boolean };
+export type NotifyPrefs = { high: boolean; all: boolean; daily: boolean };
 export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
 export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
 
@@ -352,17 +352,29 @@ export type InsightStatsDto = {
   highPriorityNew: number;
 };
 
+/**
+ * Laporan Pro. "daily": statistik satu hari (WIB), plus rangkuman AI bila ada cukup masukan yang belum diolah.
+ * "summary": rangkuman dari ROLLUP_EVERY laporan harian yang berisi rangkuman AI (rentang tanggalnya ikut volume masukan).
+ */
+export const REPORT_MIN_FEEDBACK = 5;
+export const REPORT_MAX_FEEDBACK = 30;
+export const ROLLUP_EVERY = 7;
+
+/** Berapa masukan yang diolah AI dalam satu laporan: 0 bila belum cukup, selebihnya menunggu laporan berikutnya. */
+export const reportBatchSize = (pending: number) => (pending >= REPORT_MIN_FEEDBACK ? Math.min(pending, REPORT_MAX_FEEDBACK) : 0);
+
+export type ReportStatsDto = { visits: number; visitsNfc: number; visitsQr: number; visitsDirect: number; reviewClicks: number; feedbacks: number };
+export type ReportAiDto = { summary: string; strengths: string[]; problems: string[]; recommendations: string[] };
 export type AiReportDto = {
   id: number;
-  period: "weekly" | "monthly";
+  period: "daily" | "summary";
   periodStart: string;
   periodEnd: string;
+  /** Jumlah masukan yang diolah AI dalam laporan ini (0 bila tanpa bagian AI). */
   feedbackCount: number;
   createdAt: number;
-  summary: string;
-  strengths: string[];
-  problems: string[];
-  recommendations: string[];
+  stats: ReportStatsDto | null;
+  ai: ReportAiDto | null;
 };
 
 export const ANALYTICS_RANGES = ["7d", "30d", "all"] as const;

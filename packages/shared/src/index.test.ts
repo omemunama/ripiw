@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, reportBatchSize, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -156,4 +156,18 @@ describe("notifikasi masukan baru", () => {
   it("Pro dengan semua pilihan mati tidak dikabari", () => {
     expect(shouldNotifyFeedback({ ...base, plan: "pro", notifyHigh: false, analyzed: true, priority: "tinggi" })).toBe(false);
   });
+});
+
+describe("laporan harian", () => {
+  it("rangkuman AI baru dibuat bila masukan belum diolah cukup", () => {
+    expect(reportBatchSize(0)).toBe(0);
+    expect(reportBatchSize(REPORT_MIN_FEEDBACK - 1)).toBe(0);
+    expect(reportBatchSize(REPORT_MIN_FEEDBACK)).toBe(REPORT_MIN_FEEDBACK);
+  });
+  it("satu laporan memuat paling banyak 30 masukan, sisanya menunggu laporan berikutnya", () => {
+    expect(reportBatchSize(30)).toBe(30);
+    expect(reportBatchSize(50)).toBe(30);
+    expect(REPORT_MAX_FEEDBACK).toBe(30);
+  });
+  it("ringkasan tren dibuat tiap 7 laporan masukan", () => expect(ROLLUP_EVERY).toBe(7));
 });

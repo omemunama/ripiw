@@ -24,7 +24,7 @@ export const toCardDto = (u: Unit, aiUsed = 0): CardDto => ({
   waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
   trial: u.trial, effectivePlan: planOf(u), ai: { used: aiUsed, limit: PLAN_LIMITS[planOf(u)].aiPerMonth },
   active: u.active, activatedAt: u.activatedAt, tgConnected: !!u.tgChatId,
-  notify: { high: u.notifyHigh, all: u.notifyAll, weekly: u.notifyWeekly, monthly: u.notifyMonthly },
+  notify: { high: u.notifyHigh, all: u.notifyAll, daily: u.notifyWeekly }, // kolom notify_weekly dipakai ulang sebagai "laporan harian"
 });
 
 /** CardDto lengkap dengan pemakaian AI bulan ini. */
@@ -111,12 +111,11 @@ export async function updateSettings(
 }
 
 /** Preferensi notifikasi Telegram. Sengaja tidak mengubah updated_at (dipakai sebagai versi logo). */
-export async function setNotify(db: Db, unitId: string, p: { high?: boolean; all?: boolean; weekly?: boolean; monthly?: boolean }) {
+export async function setNotify(db: Db, unitId: string, p: { high?: boolean; all?: boolean; daily?: boolean }) {
   const set: Partial<typeof units.$inferInsert> = {};
   if (p.high !== undefined) set.notifyHigh = p.high;
   if (p.all !== undefined) set.notifyAll = p.all;
-  if (p.weekly !== undefined) set.notifyWeekly = p.weekly;
-  if (p.monthly !== undefined) set.notifyMonthly = p.monthly;
+  if (p.daily !== undefined) set.notifyWeekly = p.daily;
   if (Object.keys(set).length) await db.update(units).set(set).where(eq(units.id, unitId));
 }
 
