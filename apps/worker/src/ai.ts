@@ -47,6 +47,7 @@ async function runJson(env: Bindings, system: string, user: string, maxTokens: n
   } catch {
     result = null;
   }
+  if (result === null) console.warn("AI tidak mengembalikan JSON");
   try { await meter?.({ ok: result !== null, ...tokens }); } catch { /* penghitung tidak boleh menggagalkan fitur */ }
   return result;
 }
@@ -66,14 +67,19 @@ export async function analyzeFeedback(env: Bindings, input: { message: string; c
 Skema JSON:
 {"kind":"keluhan|saran|apresiasi","sentiment":"positif|campuran|netral|negatif","priority":"tinggi|sedang|rendah","category":"${FEEDBACK_CATEGORIES.join("|")}","summary":"satu kalimat ringkas, maks 140 karakter","action":"saran tindakan konkret untuk pemilik, maks 160 karakter; kosong bila apresiasi","tags":["1-3 kata kunci huruf_kecil_snake_case tanpa #"]}
 Aturan prioritas: "tinggi" bila menyangkut keselamatan/kesehatan (makanan basi, keracunan), kehilangan uang, perlakuan kasar atau tidak sopan, atau pelanggan sangat marah; "sedang" untuk keluhan biasa yang perlu ditindaklanjuti; "rendah" untuk saran dan apresiasi.
-Gunakan bahasa Indonesia.`;
+Bila isi tidak bermakna (mis. hanya tes), pakai kind "saran", sentiment "netral", priority "rendah".\nNilai "kind" HANYA salah satu dari keluhan, saran, apresiasi.\nGunakan bahasa Indonesia.`;
   const r = (await runJson(env, system, `<data>\n${input.message.slice(0, 1000)}\n</data>`, 400, meter)) as Record<string, unknown> | null;
   if (!r) return null;
-  const kind = oneOf(r.kind, FEEDBACK_KINDS);
-  const sentiment = oneOf(r.sentiment, SENTIMENTS);
-  const priority = oneOf(r.priority, PRIORITIES);
+  // Model kecil kadang mengisi nilai di luar daftar (mis. kind "netral" untuk pesan tes). Jangan membuang
+  // seluruh analisis: gunakan nilai turunan yang masuk akal dan hanya wajibkan ringkasan.
   const summary = text(r.summary, 160);
-  if (!kind || !sentiment || !priority || !summary) return null;
+  if (!summary) {
+    console.warn("analisis AI tanpa ringkasan", JSON.stringify(r).slice(0, 300));
+    return null;
+  }
+  const sentiment = oneOf(r.sentiment, SENTIMENTS) ?? "netral";
+  const kind = oneOf(r.kind, FEEDBACK_KINDS) ?? (sentiment === "negatif" ? "keluhan" : sentiment === "positif" ? "apresiasi" : "saran");
+  const priority = oneOf(r.priority, PRIORITIES) ?? (kind === "keluhan" ? "sedang" : "rendah");
   const cat = typeof r.category === "string" ? FEEDBACK_CATEGORIES.find((c) => c.toLowerCase() === r.category!.toString().trim().toLowerCase()) : undefined;
   return {
     kind, sentiment, priority, summary,
