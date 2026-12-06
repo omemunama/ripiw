@@ -72,25 +72,27 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
   );
 }
 
-const COMPARE: { what: string; free: string; pro: string; ai?: boolean }[] = [
+const COMPARE: { what: string; free: string; pro: string }[] = [
   { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
-  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru" },
-  { what: "Masukan dipilah & diringkas", free: "–", pro: "✓", ai: true },
-  { what: "Laporan harian & riwayat laporan", free: "–", pro: "✓", ai: true },
+  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru + dipilah & diringkas ✦" },
+  { what: "Laporan harian (Telegram) & riwayat laporan ✦", free: "–", pro: "✓" },
   { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
 ];
 
+/** Perbandingan paket: tertutup secara bawaan agar tidak memakan ruang. */
 function PlanCompare() {
   return (
     <section className="sec">
-      <h2>Bandingkan paket</h2>
-      <div className="card">
-        <table className="tbl cmp">
-          <thead><tr><th></th><th>Gratis</th><th className="pro">Pro ✦</th></tr></thead>
-          <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}{r.ai && <span style={{ color: "var(--primary)" }}> ✦</span>}</td><td>{r.free}</td><td className="pro">{r.pro}</td></tr>)}</tbody>
-        </table>
-        <span className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Pro gratis di bulan pertama.</span>
-      </div>
+      <details className="card">
+        <summary style={{ cursor: "pointer", fontWeight: 700 }}>Bandingkan paket</summary>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+          <table className="tbl cmp">
+            <thead><tr><th></th><th>Gratis</th><th className="pro">Pro ✦</th></tr></thead>
+            <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}</td><td>{r.free}</td><td className="pro">{r.pro}</td></tr>)}</tbody>
+          </table>
+          <span className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Pro gratis di bulan pertama.</span>
+        </div>
+      </details>
     </section>
   );
 }
@@ -191,7 +193,7 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
 const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
   { key: "high", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
   { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
-  { key: "daily", title: "Laporan harian", sub: "Setiap pagi pukul 08:00 WIB bila ada aktivitas; rangkuman AI setelah 5 masukan baru terkumpul", pro: true },
+  { key: "daily", title: "Laporan harian", sub: "Ringkasan tiap pagi, dikirim ke Telegram bila ada aktivitas", pro: true },
 ];
 
 function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
