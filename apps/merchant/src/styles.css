@@ -178,3 +178,12 @@ a.promo .pn{flex:none;background:#fff;color:var(--primary);font-weight:700;font-
 .cmp .pro{background:var(--sec-c);color:var(--on-sec-c);font-weight:600}
 .cmp tr:last-child td{border-bottom:0}
 .cmp,.cmp td,.cmp th{font-family:inherit;font-size:13px}
+
+/* Kartu masukan: belum dibaca, aksi cepat, toast */
+.fb .fbm{display:block;text-decoration:none;color:inherit}
+.fb.unread{border-left:4px solid var(--primary);padding-left:13px}
+.fb.done{opacity:.85}
+.fb .qa{display:flex;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px solid var(--high)}
+.fb .qa button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;z-index:60;background:#191b23;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:16px;align-items:center;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast button{background:transparent;color:#9db8ff;font-weight:700;padding:0;border:0}

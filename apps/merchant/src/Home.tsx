@@ -19,12 +19,12 @@ function Attention({ stats, href }: { stats: InsightStatsDto; href: string }) {
       <div className="card">
         <div className="grid2">
           <a href={href} className="stat err">
-            <span className="l">Masukan baru <Icon n="bell" size={18} /></span>
+            <span className="l">Belum dibaca <Icon n="bell" size={18} /></span>
             <span className="n tnum">{stats.byStatus.baru}</span>
             <span className="s">{hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak"}</span>
           </a>
           <a href={href} className="stat warn">
-            <span className="l">Sedang diproses <Icon n="clock" size={18} /></span>
+            <span className="l">Sudah dibaca <Icon n="clock" size={18} /></span>
             <span className="n tnum">{stats.byStatus.diproses}</span>
             <span className="s">Belum ditandai selesai</span>
           </a>

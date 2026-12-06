@@ -28,6 +28,7 @@ function useHash() {
 // Objek/fungsi stabil (referensi tetap) agar komponen tidak memuat ulang terus-menerus.
 const cardOps: FeedbackOps = {
   base: "#/feedback",
+  autoRead: true,
   list: (p: Period) => api.cardFeedback(p),
   get: api.cardFeedbackOne,
   update: api.updateCardFeedback,

@@ -15,35 +15,55 @@ export type FeedbackOps = {
   list: (period: Period) => Promise<FeedbackDto[]>;
   get: (id: string) => Promise<FeedbackDetailDto>;
   update: (id: string, upd: FeedbackUpdate) => Promise<FeedbackDetailDto>;
+  /** Membuka detail menandai "Belum dibaca" menjadi "Sudah dibaca" (hanya sesi merchant). */
+  autoRead?: boolean;
 };
 
 const who = (f: FeedbackDto) => `${f.customerName || "Anonim"}${f.src ? ` • ${SRC_LABEL[f.src]}` : ""}`;
 
-export function FeedbackCard({ f, base, showUnit }: { f: FeedbackDto; base: string; showUnit?: boolean }) {
+/** Aksi cepat di kartu: belum dibaca -> sudah dibaca; sudah dibaca (keluhan/belum diklasifikasi) -> selesai. */
+export function quickAction(f: Pick<FeedbackDto, "status" | "kind">): { label: string; next: FeedbackStatus } | null {
+  if (f.status === "baru") return { label: "Tandai dibaca", next: "diproses" };
+  if (f.status === "diproses" && f.kind !== "saran" && f.kind !== "apresiasi") return { label: "Selesai", next: "selesai" };
+  return null;
+}
+
+export function FeedbackCard({ f, base, showUnit, onAction }: { f: FeedbackDto; base: string; showUnit?: boolean; onAction?: (f: FeedbackDto, next: FeedbackStatus) => void }) {
   const st = `${STATUS_LABEL[f.status]}${f.status !== "selesai" && f.priority ? ` • ${PRIORITY_LABEL[f.priority]}` : f.kind ? ` • ${KIND_LABEL[f.kind]}` : ""}`;
+  const act = onAction ? quickAction(f) : null;
+  const urgent = f.status === "baru" && f.kind === "keluhan" && f.priority === "tinggi";
   return (
-    <a href={`${base}/${f.id}`} className="fb">
-      <div className="top">
-        <div className="tags">
-          <span className={`badge ${statusClass(f)}`}>{st}</span>
-          {f.category && <span className="badge">{f.category}</span>}
+    <div className={`fb ${f.status === "baru" ? "unread" : f.status === "selesai" ? "done" : ""}`}>
+      <a href={`${base}/${f.id}`} className="fbm">
+        <div className="top">
+          <div className="tags">
+            <span className={`badge ${statusClass(f)}`}>{st}</span>
+            {f.category && <span className="badge">{f.category}</span>}
+          </div>
+          <span className="mut sm tnum" style={{ flex: "none" }}>{relTime(f.createdAt)}</span>
         </div>
-        <span className="mut sm tnum" style={{ flex: "none" }}>{relTime(f.createdAt)}</span>
-      </div>
-      <div className="who">
-        <span>{showUnit ? `${f.unitName} · ` : ""}{who(f)}</span>
-        {f.sentiment && <b className={SENTIMENT_CLASS[f.sentiment]}>Sentimen: {SENTIMENT_LABEL[f.sentiment]}</b>}
-      </div>
-      <p className="clamp">{f.message}</p>
-      {f.status === "selesai" && f.handledNote ? (
-        <div className="foot plain"><span className="row"><Icon n="done" size={16} />{f.handledNote}</span></div>
-      ) : f.aiSummary || f.aiTags.length ? (
-        <div className="foot">
-          <span className="ai"><Icon n="spark" size={16} /><span>AI: {f.aiSummary ?? f.aiTags.map((t) => t.replace(/_/g, " ")).join(" & ")}</span></span>
-          <Icon n="chevron" size={18} />
+        <div className="who">
+          <span>{showUnit ? `${f.unitName} · ` : ""}{who(f)}</span>
+          {f.sentiment && <b className={SENTIMENT_CLASS[f.sentiment]}>Sentimen: {SENTIMENT_LABEL[f.sentiment]}</b>}
         </div>
-      ) : null}
-    </a>
+        <p className="clamp">{f.message}</p>
+        {f.status === "selesai" && f.handledNote ? (
+          <div className="foot plain"><span className="row"><Icon n="done" size={16} />{f.handledNote}</span></div>
+        ) : f.aiSummary || f.aiTags.length ? (
+          <div className="foot">
+            <span className="ai"><Icon n="spark" size={16} /><span>AI: {f.aiSummary ?? f.aiTags.map((t) => t.replace(/_/g, " ")).join(" & ")}</span></span>
+            <Icon n="chevron" size={18} />
+          </div>
+        ) : null}
+      </a>
+      {act && (
+        <div className="qa">
+          <button className={urgent || act.next === "selesai" ? "" : "sec"} onClick={() => onAction!(f, act.next)}>
+            <Icon n="done" size={16} />{act.label}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -57,6 +77,8 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
   const [priority, setPriority] = useState("");
   const [period, setPeriod] = useState<Period>("current");
   const [error, setError] = useState("");
+  const [pinned, setPinned] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<{ id: string; prev: FeedbackStatus; text: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -71,7 +93,31 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
     return c;
   }, [all]);
   const shown = (all ?? []).filter((f) =>
-    (!status || f.status === status) && (!kind || f.kind === kind) && (!category || f.category === category) && (!priority || f.priority === priority));
+    pinned.has(f.id) || (!status || f.status === status) && (!kind || f.kind === kind) && (!category || f.category === category) && (!priority || f.priority === priority));
+
+  useEffect(() => { setPinned(new Set()); }, [status, kind, category, priority, period]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const setLocal = (id: string, s: FeedbackStatus) => setAll((cur) => cur && cur.map((x) => (x.id === id ? { ...x, status: s } : x)));
+  async function act(f: FeedbackDto, next: FeedbackStatus) {
+    const prev = f.status;
+    setPinned((p) => new Set(p).add(f.id));
+    setLocal(f.id, next);
+    setToast({ id: f.id, prev, text: next === "selesai" ? "Ditandai selesai" : "Ditandai sudah dibaca" });
+    try { await ops.update(f.id, { status: next }); }
+    catch { setLocal(f.id, prev); setToast(null); setError("Gagal mengubah status. Coba lagi."); }
+  }
+  async function undo() {
+    if (!toast) return;
+    const { id, prev } = toast;
+    setToast(null);
+    setLocal(id, prev);
+    try { await ops.update(id, { status: prev }); } catch { setError("Gagal membatalkan. Muat ulang halaman."); }
+  }
 
   return (
     <>
@@ -114,8 +160,9 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
           <span className="mut">{all.length === 0 ? "Masukan dari pelanggan akan muncul di sini." : "Coba ubah filter."}</span></div>
       )}
       <section aria-label="Daftar masukan pelanggan" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {shown.map((f) => <FeedbackCard key={f.id} f={f} base={ops.base} showUnit={showUnit} />)}
+        {shown.map((f) => <FeedbackCard key={f.id} f={f} base={ops.base} showUnit={showUnit} onAction={(x, n) => void act(x, n)} />)}
       </section>
+      {toast && <div className="toast" role="status"><span>{toast.text}</span><button className="ghost" onClick={() => void undo()}>Urungkan</button></div>}
       {freeNote && <p className="mut sm">Paket Gratis menampilkan masukan {FREE_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
     </>
   );
@@ -131,7 +178,13 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
   const [saved, setSaved] = useState("");
 
   const sync = useCallback((d: FeedbackDetailDto) => { setF(d); setStatus(d.status); }, []);
-  useEffect(() => { ops.get(id).then(sync, () => setError("Masukan tidak ditemukan.")); }, [ops, id, sync]);
+  useEffect(() => {
+    ops.get(id).then((d) => {
+      sync(d);
+      // Merchant membuka masukan = sudah dibaca.
+      if (ops.autoRead && d.status === "baru") ops.update(id, { status: "diproses" }).then(sync, () => {});
+    }, () => setError("Masukan tidak ditemukan."));
+  }, [ops, id, sync]);
 
   async function run(fn: () => Promise<FeedbackDetailDto>, ok: string) {
     setBusy(true); setFieldErr({}); setSaved(""); setError("");
