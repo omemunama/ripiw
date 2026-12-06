@@ -17,11 +17,12 @@ export function dashboardBase(env: Bindings): string {
 
 const PRIO = { tinggi: "🔴 Tinggi", sedang: "🟠 Sedang", rendah: "🟢 Rendah" } as const;
 
-export async function notifyNewFeedback(env: Bindings, db: Db, unit: Unit, f: FeedbackDto) {
+export async function notifyNewFeedback(env: Bindings, db: Db, unit: Unit, f: FeedbackDto, opts: { unanalyzed?: boolean } = {}) {
   const lines = [`🔔 <b>Masukan baru</b> — ${e(unit.name ?? unit.slug)}`];
   const meta = [f.priority && `Prioritas: ${PRIO[f.priority]}`, f.category && `Kategori: ${e(f.category)}`].filter(Boolean);
   if (meta.length) lines.push(meta.join(" • "));
   lines.push("", e(f.message.slice(0, 400)));
+  if (opts.unanalyzed && !f.aiSummary) lines.push("", "⚠️ Belum dianalisis AI; mohon periksa sendiri tingkat urgensinya.");
   if (f.aiSummary) lines.push("", `🤖 ${e(f.aiSummary)}`);
   if (f.aiAction) lines.push(`💡 ${e(f.aiAction)}`);
   const who = [f.customerName, f.contactConsent ? f.customerWa : null].filter(Boolean).join(" · ");

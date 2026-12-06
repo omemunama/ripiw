@@ -22,11 +22,11 @@ export const meterFor = (db: Db, unitId: string, kind: "feedback" | "report"): M
   });
 };
 
-/** Jumlah analisis masukan bulan ini (yang dihitung terhadap kuota). */
+/** Jumlah analisis masukan yang BERHASIL bulan ini (terhitung ke kuota). Panggilan gagal tidak mengurangi kuota merchant. */
 export async function aiUsedThisMonth(db: Db, unitId: string): Promise<number> {
-  const r = await db.select({ n: aiUsage.calls }).from(aiUsage)
+  const r = await db.select({ n: sql<number>`${aiUsage.calls} - ${aiUsage.fails}` }).from(aiUsage)
     .where(and(eq(aiUsage.unitId, unitId), eq(aiUsage.month, wibMonth()), eq(aiUsage.kind, "feedback"))).get();
-  return r?.n ?? 0;
+  return Math.max(0, r?.n ?? 0);
 }
 
 export const aiLimitFor = (unit: Pick<Unit, "plan" | "proUntil">) => PLAN_LIMITS[planOf(unit)].aiPerMonth;
