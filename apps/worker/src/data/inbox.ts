@@ -2,8 +2,8 @@
 import { and, count, desc, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  FREE_FEEDBACK_DAYS, OUTCOME_LABEL, SENTIMENTS, type FeedbackOutcome, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
-  type FeedbackKind, type FeedbackStatus, type FeedbackUpdate, type InsightStatsDto, type Priority, type Sentiment,
+  FEEDBACK_PAGE_SIZE, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, SENTIMENTS, type FeedbackOutcome, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
+  type FeedbackKind, type FeedbackPageDto, type FeedbackStatus, type FeedbackUpdate, type InsightStatsDto, type Priority, type Sentiment,
 } from "@ripiw/shared";
 
 const { units, feedback, feedbackHistory, dailyStats } = schema;
@@ -46,36 +46,68 @@ export type FeedbackFilter = {
   order?: "priority" | "recent";
 };
 
+/** Syarat filter; `withStatus: false` dipakai untuk hitungan per status (chip) yang tidak ikut terfilter status. */
+function filterWhere(opts: FeedbackFilter, withStatus = true) {
+  return and(
+    opts.unitId ? eq(feedback.unitId, opts.unitId) : undefined,
+    withStatus && opts.status ? eq(feedback.status, opts.status) : undefined,
+    opts.category ? eq(feedback.category, opts.category) : undefined,
+    opts.kind ? eq(feedback.kind, opts.kind) : undefined,
+    opts.priority ? eq(feedback.priority, opts.priority) : undefined,
+    opts.since ? gte(feedback.createdAt, opts.since) : undefined,
+    opts.until ? lt(feedback.createdAt, opts.until) : undefined,
+    visible(),
+  );
+}
+
+// Yang belum selesai di atas; di dalamnya prioritas tinggi lebih dulu, lalu terbaru.
+// `id` sebagai penentu terakhir agar urutan tetap sama antarhalaman walau waktunya kembar.
+const orderOf = (order: FeedbackFilter["order"]) =>
+  order === "recent"
+    ? [desc(feedback.createdAt), desc(feedback.id)]
+    : [
+        sql`(${feedback.status} = 'selesai')`,
+        sql`case ${feedback.priority} when 'tinggi' then 0 when 'sedang' then 1 else 2 end`,
+        desc(feedback.createdAt),
+        desc(feedback.id),
+      ];
+
 export async function listFeedback(db: Db, opts: FeedbackFilter): Promise<FeedbackDto[]> {
   const rows = await db
     .select(COLS)
     .from(feedback)
     .innerJoin(units, eq(units.id, feedback.unitId))
-    .where(
-      and(
-        opts.unitId ? eq(feedback.unitId, opts.unitId) : undefined,
-        opts.status ? eq(feedback.status, opts.status) : undefined,
-        opts.category ? eq(feedback.category, opts.category) : undefined,
-        opts.kind ? eq(feedback.kind, opts.kind) : undefined,
-        opts.priority ? eq(feedback.priority, opts.priority) : undefined,
-        opts.since ? gte(feedback.createdAt, opts.since) : undefined,
-        opts.until ? lt(feedback.createdAt, opts.until) : undefined,
-        visible(),
-      ),
-    )
-    // Yang belum selesai di atas; di dalamnya prioritas tinggi lebih dulu, lalu terbaru.
-    .orderBy(
-      ...(opts.order === "recent"
-        ? [desc(feedback.createdAt)]
-        : [
-            sql`(${feedback.status} = 'selesai')`,
-            sql`case ${feedback.priority} when 'tinggi' then 0 when 'sedang' then 1 else 2 end`,
-            desc(feedback.createdAt),
-          ]),
-    )
+    .where(filterWhere(opts))
+    .orderBy(...orderOf(opts.order))
     .limit(opts.limit ?? 100)
     .all();
   return rows.map(toDto);
+}
+
+/** Satu halaman daftar masukan (FEEDBACK_PAGE_SIZE per halaman) beserta hitungan per status untuk chip. */
+export async function listFeedbackPage(db: Db, opts: Omit<FeedbackFilter, "limit" | "order">, page: number): Promise<FeedbackPageDto> {
+  const countRows = await db
+    .select({ status: feedback.status, n: count() })
+    .from(feedback)
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(filterWhere(opts, false))
+    .groupBy(feedback.status)
+    .all();
+  const counts: Record<FeedbackStatus, number> = { baru: 0, diproses: 0, selesai: 0 };
+  for (const r of countRows) counts[r.status] = r.n;
+  const total = opts.status ? counts[opts.status] : counts.baru + counts.diproses + counts.selesai;
+  const pages = Math.max(1, Math.ceil(total / FEEDBACK_PAGE_SIZE));
+  const at = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const rows = total === 0 ? [] : await db
+    .select(COLS)
+    .from(feedback)
+    .innerJoin(units, eq(units.id, feedback.unitId))
+    .where(filterWhere(opts))
+    .orderBy(...orderOf("priority"))
+    .limit(FEEDBACK_PAGE_SIZE)
+    .offset((at - 1) * FEEDBACK_PAGE_SIZE)
+    .all();
+  return { items: rows.map(toDto), total, page: at, pageSize: FEEDBACK_PAGE_SIZE, counts };
 }
 
 export async function getFeedbackDetail(db: Db, id: string, unitId?: string): Promise<FeedbackDetailDto | null> {
@@ -162,6 +194,7 @@ async function windowStats(db: Db, unitId: string | undefined, from: number | nu
       keluhan: countIf(sql`${feedback.kind} = 'keluhan'`),
       saran: countIf(sql`${feedback.kind} = 'saran'`),
       apresiasi: countIf(sql`${feedback.kind} = 'apresiasi'`),
+      done: countIf(sql`${feedback.status} = 'selesai'`),
       resolved: countIf(sql`${feedback.kind} = 'keluhan' and ${feedback.status} = 'selesai'`),
       avgResolve: sql<number | null>`avg(case when ${feedback.kind} = 'keluhan' and ${feedback.status} = 'selesai' and ${feedback.resolvedAt} is not null then ${feedback.resolvedAt} - ${feedback.createdAt} end)`,
     })
@@ -213,6 +246,7 @@ export async function feedbackStats(db: Db, opts: { unitId?: string; from: numbe
     complaints: { total: r.keluhan, resolved: r.resolved, avgResolveSeconds: r.avgResolve === null ? null : Math.round(r.avgResolve), byCategory: cats },
     byStatus: { baru: wl?.baru ?? 0, diproses: wl?.diproses ?? 0, selesai: wl?.selesai ?? 0 },
     unread: wl?.unread ?? 0,
+    done: r.done,
     highPriorityNew: wl?.tinggiBaru ?? 0,
   };
 }

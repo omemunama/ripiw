@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_OUTCOMES, FEEDBACK_STATUSES, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, PRIORITIES, contactMessage, normalizeWa, whatsappUrl,
-  type FeedbackDetailDto, type FeedbackDto, type FeedbackOutcome, type FeedbackStatus, type FeedbackUpdate,
+  type FeedbackDetailDto, type FeedbackDto, type FeedbackOutcome, type FeedbackPageDto, type FeedbackStatus, type FeedbackUpdate,
 } from "@ripiw/shared";
-import { ApiError, type Period } from "./api";
+import { ApiError, type FeedbackQuery } from "./api";
 import { fmtDateTime } from "./lib";
 import {
   Icon, KIND_LABEL, PRIORITY_LABEL, SENTIMENT_CLASS, SENTIMENT_LABEL, SRC_LABEL, STATUS_LABEL, kindClass, relTime, statusClass,
@@ -12,12 +12,16 @@ import {
 export type FeedbackOps = {
   /** Awalan hash, mis. "#/feedback" atau "#/admin/feedback". */
   base: string;
-  list: (period: Period) => Promise<FeedbackDto[]>;
+  list: (q: FeedbackQuery) => Promise<FeedbackPageDto>;
   get: (id: string) => Promise<FeedbackDetailDto>;
   update: (id: string, upd: FeedbackUpdate) => Promise<FeedbackDetailDto>;
   /** Sesi merchant: membuka detail menandai masukan sudah dibaca, dan tombol WhatsApp dicatat sebagai "sudah dihubungi". */
   autoRead?: boolean;
+  /** Bila diisi, filter dan halaman daftar diingat saat kembali dari halaman detail. */
+  key?: string;
 };
+
+const lastQuery = new Map<string, FeedbackQuery>();
 
 const who = (f: FeedbackDto) => `${f.customerName || "Anonim"}${f.src ? ` • ${SRC_LABEL[f.src]}` : ""}`;
 
@@ -71,42 +75,47 @@ export function FeedbackCard({ f, base, showUnit, onAction }: { f: FeedbackDto; 
 export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle, freeNote, initialStatus, footer }: {
   title?: string; ops: FeedbackOps; showUnit?: boolean; periodToggle?: boolean; freeNote?: boolean; initialStatus?: FeedbackStatus | ""; footer?: ReactNode;
 }) {
-  const [all, setAll] = useState<FeedbackDto[] | null>(null);
-  const [status, setStatus] = useState<FeedbackStatus | "">(initialStatus ?? "");
-  const [kind, setKind] = useState("");
-  const [category, setCategory] = useState("");
-  const [priority, setPriority] = useState("");
-  const [period, setPeriod] = useState<Period>("current");
+  const [q, setQ] = useState<FeedbackQuery>(() =>
+    (ops.key && lastQuery.get(ops.key)) || { page: 1, period: "current", status: initialStatus ?? "", kind: "", category: "", priority: "" });
+  useEffect(() => { if (ops.key) lastQuery.set(ops.key, q); }, [ops.key, q]);
+  const [data, setData] = useState<FeedbackPageDto | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pinned, setPinned] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ id: string; prev: FeedbackStatus; text: string } | null>(null);
+
+  // Filter baru selalu kembali ke halaman 1; hanya pindah halaman yang mempertahankan filter.
+  const filter = (p: Partial<Omit<FeedbackQuery, "page">>) => setQ((cur) => ({ ...cur, ...p, page: 1 }));
+  const goto = (page: number) => { setQ((cur) => ({ ...cur, page })); window.scrollTo(0, 0); };
 
   useEffect(() => {
     let live = true;
-    setError("");
-    ops.list(period).then((d) => live && setAll(d), () => live && setError("Gagal memuat masukan."));
+    setError(""); setLoading(true);
+    ops.list(q).then(
+      (d) => { if (!live) return; setData(d); setLoading(false); if (d.page !== q.page) setQ((cur) => ({ ...cur, page: d.page })); },
+      () => { if (live) { setError("Gagal memuat masukan."); setLoading(false); } },
+    );
     return () => { live = false; };
-  }, [ops, period]);
+  }, [ops, q]);
 
-  const counts = useMemo(() => {
-    const c = { baru: 0, diproses: 0, selesai: 0 };
-    for (const f of all ?? []) c[f.status]++;
-    return c;
-  }, [all]);
-  const shown = (all ?? []).filter((f) =>
-    pinned.has(f.id) || (!status || f.status === status) && (!kind || f.kind === kind) && (!category || f.category === category) && (!priority || f.priority === priority));
-
-  useEffect(() => { setPinned(new Set()); }, [status, kind, category, priority, period]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const setLocal = (id: string, s: FeedbackStatus) => setAll((cur) => cur && cur.map((x) => (x.id === id ? { ...x, status: s, readAt: x.readAt ?? Math.floor(Date.now() / 1000) } : x)));
+  // Perubahan status langsung terlihat di halaman ini (kartu tidak hilang); daftar diperbarui saat dimuat ulang.
+  const setLocal = (id: string, to: FeedbackStatus) => setData((cur) => {
+    if (!cur) return cur;
+    const from = cur.items.find((x) => x.id === id)?.status;
+    if (!from || from === to) return cur;
+    return {
+      ...cur,
+      counts: { ...cur.counts, [from]: Math.max(0, cur.counts[from] - 1), [to]: cur.counts[to] + 1 },
+      items: cur.items.map((x) => (x.id === id ? { ...x, status: to, readAt: x.readAt ?? Math.floor(Date.now() / 1000) } : x)),
+    };
+  });
   async function act(f: FeedbackDto, next: FeedbackStatus) {
     const prev = f.status;
-    setPinned((p) => new Set(p).add(f.id));
     setLocal(f.id, next);
     setToast({ id: f.id, prev, text: next === "selesai" ? "Ditandai selesai" : "Ditandai ditangani" });
     try { await ops.update(f.id, { status: next }); }
@@ -120,49 +129,59 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
     try { await ops.update(id, { status: prev }); } catch { setError("Gagal membatalkan. Muat ulang halaman."); }
   }
 
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const filtered = !!(q.kind || q.category || q.priority || q.status);
+
   return (
     <>
       <div className="col-gap" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="sechead">
           <h1 className="pg">{title}</h1>
-          <span className="mut sm tnum">{all?.length ?? 0} total</span>
+          <span className="mut sm tnum">{data?.total ?? 0} {filtered ? "cocok" : "total"}</span>
         </div>
         {periodToggle && (
-          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="Periode">
+          <select value={q.period} onChange={(e) => filter({ period: e.target.value as FeedbackQuery["period"] })} aria-label="Periode">
             <option value="current">Tempat saat ini</option>
             <option value="all">Semua tempat</option>
           </select>
         )}
         <div className="chips" role="tablist" aria-label="Filter status penanganan">
-          <button className={status === "" ? "chip on" : "chip"} aria-pressed={status === ""} onClick={() => setStatus("")}>Semua</button>
-          {FEEDBACK_STATUSES.map((s) => (
-            <button key={s} className={status === s ? "chip on" : "chip"} aria-pressed={status === s} onClick={() => setStatus(s)}>{STATUS_LABEL[s]} ({counts[s]})</button>
+          <button className={q.status === "" ? "chip on" : "chip"} aria-pressed={q.status === ""} onClick={() => filter({ status: "" })}>Semua</button>
+          {FEEDBACK_STATUSES.map((st) => (
+            <button key={st} className={q.status === st ? "chip on" : "chip"} aria-pressed={q.status === st} onClick={() => filter({ status: st })}>{STATUS_LABEL[st]} ({data?.counts[st] ?? 0})</button>
           ))}
         </div>
         <div className="grid3">
-          <select aria-label="Filter jenis" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select aria-label="Filter jenis" value={q.kind} onChange={(e) => filter({ kind: e.target.value })}>
             <option value="">Semua jenis</option>
             {FEEDBACK_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
           </select>
-          <select aria-label="Filter kategori" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select aria-label="Filter kategori" value={q.category} onChange={(e) => filter({ category: e.target.value })}>
             <option value="">Kategori</option>
             {FEEDBACK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select aria-label="Filter prioritas" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <select aria-label="Filter prioritas" value={q.priority} onChange={(e) => filter({ priority: e.target.value })}>
             <option value="">Prioritas</option>
             {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
           </select>
         </div>
       </div>
       {error && <p className="err">{error}</p>}
-      {all === null && !error && <p className="mut">Memuat…</p>}
-      {all && shown.length === 0 && (
-        <div className="card"><b>{all.length === 0 ? "Belum ada masukan." : "Tidak ada masukan yang cocok."}</b>
-          <span className="mut">{all.length === 0 ? "Masukan dari pelanggan akan muncul di sini." : "Coba ubah filter."}</span></div>
+      {data === null && !error && <p className="mut">Memuat…</p>}
+      {data && data.items.length === 0 && (
+        <div className="card"><b>{filtered ? "Tidak ada masukan yang cocok." : "Belum ada masukan."}</b>
+          <span className="mut">{filtered ? "Coba ubah filter." : "Masukan dari pelanggan akan muncul di sini."}</span></div>
       )}
-      <section aria-label="Daftar masukan pelanggan" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {shown.map((f) => <FeedbackCard key={f.id} f={f} base={ops.base} showUnit={showUnit} onAction={(x, n) => void act(x, n)} />)}
+      <section aria-label="Daftar masukan pelanggan" aria-busy={loading} style={{ display: "flex", flexDirection: "column", gap: 12, opacity: loading && data ? 0.6 : 1 }}>
+        {(data?.items ?? []).map((f) => <FeedbackCard key={f.id} f={f} base={ops.base} showUnit={showUnit} onAction={(x, n) => void act(x, n)} />)}
       </section>
+      {data && pages > 1 && (
+        <nav className="pager" aria-label="Halaman daftar masukan">
+          <button className="sec" disabled={loading || data.page <= 1} onClick={() => goto(data.page - 1)}>← Sebelumnya</button>
+          <span className="mut sm tnum">Halaman {data.page} dari {pages}</span>
+          <button className="sec" disabled={loading || data.page >= pages} onClick={() => goto(data.page + 1)}>Berikutnya →</button>
+        </nav>
+      )}
       {toast && <div className="toast" role="status"><span>{toast.text}</span><button className="ghost" onClick={() => void undo()}>Urungkan</button></div>}
       {freeNote && <p className="mut sm">Paket Gratis menampilkan masukan {FREE_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
       {footer}

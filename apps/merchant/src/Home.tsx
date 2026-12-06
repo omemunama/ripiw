@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AnalyticsDto, FeedbackDto, InsightStatsDto } from "@ripiw/shared";
+import { FREE_FEEDBACK_DAYS, type AnalyticsDto, type FeedbackDto, type InsightStatsDto } from "@ripiw/shared";
 import { api, type AdminHomeData, type CardFull, type HomeData } from "./api";
 import { FeedbackCard } from "./Feedback";
 import { pageUrl } from "./lib";
@@ -8,8 +8,12 @@ import { Icon, RequestPromo, fmtDuration, pct } from "./ui";
 
 const nf = new Intl.NumberFormat("id-ID");
 
-function Attention({ stats, href, pro }: { stats: InsightStatsDto; href: string; pro: boolean }) {
+/** Antrean saat ini (bukan jendela waktu): semua masukan yang bisa dilihat paket ini. */
+function Attention({ stats, href, pro, admin }: { stats: InsightStatsDto; href: string; pro: boolean; admin?: boolean }) {
   const hi = stats.highPriorityNew;
+  // Admin tidak menandai dibaca; angkanya sama dengan lencana tab Masukan: yang masih berstatus Baru.
+  const first = admin ? { label: "Baru", n: stats.byStatus.baru, sub: "Belum ditangani siapa pun" }
+    : { label: "Belum dibaca", n: stats.unread, sub: !pro ? "Buka dan baca satu per satu" : hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak" };
   return (
     <section className="sec" aria-labelledby="attn">
       <div className="sechead">
@@ -19,9 +23,9 @@ function Attention({ stats, href, pro }: { stats: InsightStatsDto; href: string;
       <div className="card">
         <div className="grid2">
           <a href={href} className="stat err">
-            <span className="l">Belum dibaca <Icon n="bell" size={18} /></span>
-            <span className="n tnum">{stats.unread}</span>
-            <span className="s">{!pro ? "Buka dan baca satu per satu" : hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak"}</span>
+            <span className="l">{first.label} <Icon n="bell" size={18} /></span>
+            <span className="n tnum">{first.n}</span>
+            <span className="s">{first.sub}</span>
           </a>
           <a href={href} className="stat warn">
             <span className="l">Ditangani <Icon n="clock" size={18} /></span>
@@ -38,24 +42,39 @@ function Attention({ stats, href, pro }: { stats: InsightStatsDto; href: string;
   );
 }
 
+/**
+ * Ringkasan 7 hari. Kunjungan, klik, dan "Total masukan" dihitung dari statistik harian (semua masukan, termasuk yang
+ * tak lagi terlihat di paket Gratis). Sentimen dan penyelesaian dihitung dari masukan yang terlihat; di paket Gratis
+ * itu hanya FREE_FEEDBACK_DAYS hari terakhir, dan labelnya menyebut itu.
+ */
 function Summary({ stats, an, pro }: { stats: InsightStatsDto; an: AnalyticsDto; pro: boolean }) {
   const t = an.totals;
-  const share = t.visits > 0 ? t.feedbacks / t.visits : null;
+  // Masukan bisa lebih banyak dari kunjungan tercatat (mis. kunjungan tak terhitung); jangan tampilkan persentase di atas 100%.
+  const overflow = t.visits > 0 && t.feedbacks > t.visits;
+  const share = t.visits > 0 && !overflow ? t.feedbacks / t.visits : null;
   const rate = stats.complaints.total > 0 ? stats.complaints.resolved / stats.complaints.total : null;
-  // Free tanpa AI: ukuran yang tidak bergantung pada analisis (status penanganan), bukan sentimen/keluhan.
-  const doneShare = stats.total > 0 ? stats.byStatus.selesai / stats.total : null;
+  const doneShare = stats.total > 0 ? stats.done / stats.total : null;
+  const visits = <div className="stat"><span className="l">Total kunjungan <span style={{ color: "var(--primary)" }}><Icon n="qr" size={18} /></span></span><span className="n tnum">{nf.format(t.visits)}</span><span className="s tnum">{t.visitsQr} QR • {t.visitsNfc} NFC • {t.visitsDirect} Langsung</span></div>;
+  const feedbacks = <div className="stat"><span className="l">Total masukan <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(t.feedbacks)}</span><span className="s">{share === null ? (overflow ? "Melebihi kunjungan tercatat" : "Belum ada kunjungan") : `${pct(share, 1)} dari kunjungan`}</span></div>;
   return (
     <section className="sec" aria-labelledby="sum">
       <div className="sechead"><h2 id="sum">Ringkasan bisnis</h2><span className="mut sm" style={{ fontWeight: 600 }}>7 hari terakhir</span></div>
       <div className="grid2">
-        {pro
-          ? <div className="stat"><span className="l">Sentimen positif <span className="t-ok"><Icon n="thumb" size={18} /></span></span><span className="n tnum">{pct(stats.positiveShare)}</span><span className="s t-ok">dari {stats.total - stats.unanalyzed} masukan</span></div>
-          : <div className="stat"><span className="l">Masukan diterima <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(stats.total)}</span><span className="s">{stats.unread} belum dibaca</span></div>}
-        <div className="stat"><span className="l">Total kunjungan <span style={{ color: "var(--primary)" }}><Icon n="qr" size={18} /></span></span><span className="n tnum">{nf.format(t.visits)}</span><span className="s tnum">{t.visitsQr} QR • {t.visitsNfc} NFC • {t.visitsDirect} Langsung</span></div>
-        <div className="stat"><span className="l">Total masukan <span style={{ color: "var(--primary)" }}><Icon n="chat" size={18} /></span></span><span className="n tnum">{nf.format(t.feedbacks)}</span><span className="s">{share === null ? "Belum ada kunjungan" : `${pct(share, 1)} dari kunjungan`}</span></div>
-        {pro
-          ? <div className="stat"><span className="l">Keluhan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(rate)}</span><span className="s">{rate === null ? "Belum ada keluhan" : `Rata-rata ${fmtDuration(stats.complaints.avgResolveSeconds)}`}</span></div>
-          : <div className="stat"><span className="l">Sudah selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(doneShare)}</span><span className="s">{doneShare === null ? "Belum ada masukan" : `${stats.byStatus.selesai} dari ${stats.total} masukan`}</span></div>}
+        {pro ? (
+          <>
+            <div className="stat"><span className="l">Sentimen positif <span className="t-ok"><Icon n="thumb" size={18} /></span></span><span className="n tnum">{pct(stats.positiveShare)}</span><span className="s t-ok">{stats.total - stats.unanalyzed > 0 ? `dari ${stats.total - stats.unanalyzed} masukan dianalisis` : "Belum ada masukan dianalisis"}</span></div>
+            {visits}
+            {feedbacks}
+            <div className="stat"><span className="l">Keluhan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(rate)}</span><span className="s">{rate === null ? "Belum ada keluhan" : `${stats.complaints.resolved} dari ${stats.complaints.total} keluhan • rata-rata ${fmtDuration(stats.complaints.avgResolveSeconds)}`}</span></div>
+          </>
+        ) : (
+          <>
+            {visits}
+            {feedbacks}
+            <div className="stat"><span className="l">Klik ke ulasan Google <span style={{ color: "var(--primary)" }}><Icon n="external" size={18} /></span></span><span className="n tnum">{nf.format(t.reviewClicks)}</span><span className="s">{t.ctr === null ? "Belum ada kunjungan" : `${pct(t.ctr, 1)} dari kunjungan`}</span></div>
+            <div className="stat"><span className="l">Masukan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(doneShare)}</span><span className="s">{doneShare === null ? `Belum ada masukan ${FREE_FEEDBACK_DAYS} hari terakhir` : `${stats.done} dari ${stats.total} masukan ${FREE_FEEDBACK_DAYS} hari terakhir`}</span></div>
+          </>
+        )}
       </div>
     </section>
   );
@@ -138,7 +157,7 @@ export function AdminHomePage() {
               <div className="tile"><div className="n tnum">{nf.format(d.summary.pro)}</div><div className="l">Pro</div></div>
             </div>
           </section>
-          <Attention stats={d.stats} href="#/admin/feedback" pro />
+          <Attention stats={d.stats} href="#/admin/feedback" pro admin />
           <Summary stats={d.stats} an={d.analytics} pro />
           <Recent items={d.recent} base="#/admin/feedback" showUnit />
         </>

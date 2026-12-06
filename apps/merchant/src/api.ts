@@ -1,5 +1,5 @@
 import type {
-  AdminCardDto, AiReportDto, FeatureRequestDetailDto, FeatureRequestDto, RequestStatus, AiUsageDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
+  AdminCardDto, AiReportDto, FeatureRequestDetailDto, FeatureRequestDto, RequestStatus, AiUsageDto, AnalyticsDto, AnalyticsRange, CardDto, FeedbackDetailDto, FeedbackDto, FeedbackPageDto, FeedbackStatus, FeedbackUpdate, InsightStatsDto, NotifyPrefs,
 } from "@ripiw/shared";
 
 export type Me = { id: string; email: string; name: string | null; isAdmin: boolean };
@@ -9,6 +9,8 @@ export type HomeData = { analytics: AnalyticsDto; stats: InsightStatsDto; recent
 export type AdminHomeData = { summary: { total: number; unclaimed: number; active: number; pro: number }; analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
 export type TelegramStatus = { configured: boolean; aiBound: boolean; bot?: string; webhook?: { url: string; lastError: string | null } };
 export type Period = "current" | "all";
+/** Filter dan halaman daftar masukan; disaring di server. */
+export type FeedbackQuery = { page: number; period: Period; status: FeedbackStatus | ""; kind: string; category: string; priority: string };
 export type Batch = { batchId: string; cards: { code: string; pin: string }[] };
 
 export class ApiError extends Error {
@@ -50,7 +52,7 @@ export const api = {
   uploadLogo: (blob: Blob) => req<CardDto>("PUT", "/card/logo", blob, { "content-type": blob.type }),
   deleteLogo: () => req<CardDto>("DELETE", "/card/logo"),
   cardHome: () => req<HomeData>("GET", "/card/home"),
-  cardFeedback: (period: Period) => req<FeedbackDto[]>("GET", `/card/feedback${qs({ period })}`),
+  cardFeedback: (q: FeedbackQuery) => req<FeedbackPageDto>("GET", `/card/feedback${qs({ ...q, page: q.page > 1 ? String(q.page) : undefined })}`),
   cardFeedbackOne: (id: string) => req<FeedbackDetailDto>("GET", `/card/feedback/${id}`),
   updateCardFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/card/feedback/${id}`, upd),
   cardStats: (range: AnalyticsRange, period: Period) => req<InsightStatsDto>("GET", `/card/stats${qs({ range, period })}`),
@@ -75,7 +77,7 @@ export const api = {
   adminSetAlias: (code: string, alias: string) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { alias }),
   adminSetActive: (code: string, active: boolean) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { active }),
   adminHome: () => req<AdminHomeData>("GET", "/admin/home"),
-  adminFeedback: (code?: string) => req<FeedbackDto[]>("GET", `/admin/feedback${qs({ code })}`),
+  adminFeedback: (q: FeedbackQuery, code?: string) => req<FeedbackPageDto>("GET", `/admin/feedback${qs({ ...q, page: q.page > 1 ? String(q.page) : undefined, code })}`),
   adminFeedbackOne: (id: string) => req<FeedbackDetailDto>("GET", `/admin/feedback/${id}`),
   updateAdminFeedback: (id: string, upd: FeedbackUpdate) => req<FeedbackDetailDto>("PATCH", `/admin/feedback/${id}`, upd),
   adminStats: (range: AnalyticsRange, code?: string) => req<InsightStatsDto>("GET", `/admin/stats${qs({ range, code })}`),

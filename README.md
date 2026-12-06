@@ -10,6 +10,8 @@ Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D
 
 PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 30 menit. Pembayaran Pro manual (admin menandai lunas).
 
+Sesi dasbor berlaku 30 hari (cookie bertanda tangan, tanpa tabel sesi). Tanda tangannya memuat versi PIN (potongan hash PIN + `units.pin_changed_at`), jadi **mengganti PIN atau membuat PIN baru langsung mencabut semua sesi lama**; perangkat yang mengganti PIN tetap masuk, perangkat lain harus login ulang. Menonaktifkan kartu (`active`) hanya mematikan halaman pelanggan, bukan dasbor merchant.
+
 ## Permintaan fitur
 
 Merchant: Pengaturan → Ajukan fitur (`#/requests`) untuk menulis kebutuhan dan membaca balasan. Admin: Pengaturan → Kotak masuk permintaan (`#/admin/requests`) untuk membalas dan mengatur status (baru, dipertimbangkan, direncanakan, selesai, tidak dilanjutkan). Batas anti-spam: 3 permintaan baru dan 20 pesan per hari per kartu. Balasan admin dan perubahan status dikirim ke Telegram merchant bila terhubung; untuk pemberitahuan ke admin, isi secret opsional `ADMIN_TELEGRAM_CHAT_ID` (chat_id Telegram admin).
@@ -17,6 +19,8 @@ Merchant: Pengaturan → Ajukan fitur (`#/requests`) untuk menulis kebutuhan dan
 ## Penanganan masukan
 
 Status penanganan: **Baru → Ditangani → Selesai**. "Sudah dibaca" dicatat terpisah (`feedback.read_at`, terisi saat merchant membuka masukan) dan tidak mengubah status. Tombol WhatsApp di detail membuka pesan dengan teks awal sopan (`contactMessage` di `packages/shared`, tanpa isi masukan dan tanpa menyinggung ulasan) dan mencatat "Sudah dihubungi" di riwayat. Hasil penanganan sekali ketuk (`feedback.outcome`: dihubungi, diperbaiki, tidak perlu tindakan, dicatat) menggantikan keharusan menulis catatan; catatan tetap opsional.
+
+Daftar masukan dibagi per halaman (`FEEDBACK_PAGE_SIZE` = 10) dan disaring di server (status, jenis, kategori, prioritas, periode); angka di chip status dihitung dari seluruh data yang cocok dengan filter lain, bukan dari halaman yang sedang tampil. Di Beranda, "Perlu perhatian" adalah antrean saat ini (belum dibaca, ditangani), sedangkan "Ringkasan bisnis" adalah 7 hari terakhir: kunjungan, masukan, dan klik berasal dari statistik harian; sentimen dan penyelesaian dari masukan yang terlihat (di Free hanya 3 hari terakhir, dan labelnya menyebut itu).
 
 ## Paket Free dan Pro
 
@@ -29,7 +33,9 @@ Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gr
 | Laporan harian + rangkuman AI | tidak | ya |
 | Telegram | setiap masukan baru, apa adanya (tanpa dipilah) | setiap masukan, atau hanya yang diprioritaskan AI; plus laporan |
 
-Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Free tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Pro di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
+Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Free tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Pro di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Kolom preferensi di `units`: `notify_all` (setiap masukan), `notify_severe` (Pro: hanya keluhan berat), `notify_daily` (laporan harian Pro); `notify_monthly` tidak dipakai lagi dan belum dihapus.
+
+Masukan yang masuk saat paket Free langsung ditandai `report_id = 0` dan tidak ikut laporan harian; hanya masukan yang diterima saat Pro yang dihitung (kartu yang kembali ke Pro tidak menerima laporan berisi masukan lama). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
 
 ## Struktur
 - `apps/worker` — Hono di Workers: halaman pelanggan (`/{kode}`), aktivasi, API (`/api/card/*`, `/api/admin/*`), penyaji PWA
@@ -59,6 +65,10 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 **Notifikasi Telegram (opsional)**: buat bot lewat @BotFather, lalu `wrangler secret put` untuk `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (tanpa @), dan `TELEGRAM_WEBHOOK_SECRET` (teks acak). Setelah deploy, buka dasbor admin → Pengaturan → **Daftarkan webhook**. Tanpa rahasia ini fitur Telegram otomatis mati.
 
 **AI**: analisis masukan dan laporan memakai Workers AI (binding `AI` di `wrangler.jsonc`, tanpa kunci tambahan). Laporan harian dijalankan Cron Trigger (`triggers.crons`, 01:00 UTC = 08:00 WIB, untuk hari kemarin): statistik harian bila ada aktivitas, ditambah rangkuman AI bila ada >= 5 masukan yang belum diolah (maks 30 per laporan; yang sudah diolah ditandai `feedback.report_id`). Setiap 7 laporan ber-AI dirangkum lagi menjadi satu ringkasan tren (`period = summary`). Laporan mingguan/bulanan lama tersimpan tetapi tidak lagi dibuat atau ditampilkan.
+
+**Pengingat masa Pro**: cron yang sama mengirim pengingat Telegram ke kartu Pro (uji coba maupun berbayar) yang tersambung: H-7, H-3, H-1, dan satu pesan saat berakhir (`nextRenewalReminder` di `packages/shared`, `src/renewal.ts`). `units.renewal_stage` mencatat jumlah pengingat yang sudah terkirim dan diulang dari 0 saat admin menandai lunas; tahap yang terlewat dilompati (hanya yang paling mendesak, sekali) dan pesan "berakhir" tidak dikirim bila masa Pro sudah lewat lebih dari 2 hari. Secret opsional `ADMIN_CONTACT` (mis. "WhatsApp 0812-3456-7890") ditulis di pesan sebagai cara memperpanjang.
+
+**Telegram diputus hanya bila chat tak terjangkau** (status 403, atau 400 dengan "chat not found"/"user is deactivated"); kesalahan 400 lain, mis. pesan terlalu panjang atau format salah, hanya dicatat di log dan koneksi merchant dipertahankan.
 **`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
 
 ### Saat nanti punya domain

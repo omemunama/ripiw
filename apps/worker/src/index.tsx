@@ -1,10 +1,10 @@
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { createDb } from "@ripiw/db";
-import { activationSchema, feedbackInputSchema, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
+import { activationSchema, feedbackInputSchema, isProActive, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
 import type { AppEnv, Bindings, Unit } from "./env";
 import { api } from "./api";
-import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession } from "./crypto";
+import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionVersion, signCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
 import {
   applyPlace, countRecentFeedbackByIp, getUnitBySlug, insertFeedback, recordEvent, verifyPin,
@@ -113,7 +113,7 @@ app.post("/:slug/activate", async (c) => {
   const fresh = (await getUnitBySlug(db, unit.slug))!;
 
   // Langsung masuk ke dasbor kartu ini (cookie bertanda tangan, berlaku untuk /api).
-  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
+  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug, cardSessionVersion(fresh)), {
     httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
   });
   return c.html(<ActivatedPage unit={fresh} dashboardUrl={dashboardUrl(c)} />);
@@ -183,7 +183,7 @@ app.post("/:slug/feedback", async (c) => {
     );
   }
 
-  const feedbackId = await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash, src });
+  const feedbackId = await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash, src, reportId: isProActive(unit) ? null : 0 });
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "feedback_open", src));
   // Analisis AI + notifikasi Telegram berjalan di latar; pelanggan tidak menunggu.
   c.executionCtx.waitUntil(processNewFeedback(c.env, db, unit, feedbackId, { message: parsed.data.message, category: parsed.data.category ?? null }));

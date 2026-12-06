@@ -1,6 +1,6 @@
 // Pesan notifikasi Telegram: masukan baru dan laporan AI.
 import type { Db } from "@ripiw/db";
-import { ROLLUP_EVERY, type AiReportDto, type FeedbackDto } from "@ripiw/shared";
+import { FREE_FEEDBACK_DAYS, PRO_PRICE_IDR, ROLLUP_EVERY, type AiReportDto, type FeedbackDto } from "@ripiw/shared";
 import { notifyUnit, sendTelegram, tgEscape as e } from "./telegram";
 import type { Bindings, Unit } from "./env";
 
@@ -69,5 +69,29 @@ export async function notifyMerchantRequest(env: Bindings, db: Db, unit: Unit, r
   if (what.status) lines.push(`Status: ${e(REQ_STATUS[what.status] ?? what.status)}`);
   if (what.reply) lines.push("", e(what.reply.slice(0, 500)));
   if (base) lines.push("", `<a href="${base}#/requests/${requestId}">Buka percakapan</a>`);
+  return notifyUnit(env, db, unit, lines.join("\n"));
+}
+
+const idDate = (sec: number) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(new Date(sec * 1000));
+
+/** Pengingat masa Pro (uji coba atau berbayar) hampir atau sudah berakhir. Tanpa janji hasil apa pun; hanya apa yang berubah. */
+export async function notifyRenewal(env: Bindings, db: Db, unit: Unit, r: { expired: boolean; daysLeft: number }) {
+  const name = e(unit.name ?? unit.slug);
+  const what = unit.trial ? "Bulan gratis Pro" : "Masa Pro";
+  const lines: string[] = [];
+  if (r.expired) {
+    lines.push(
+      `⏳ <b>${what} sudah berakhir</b> — ${name}`,
+      `Kartu kini memakai paket Gratis. Masukan baru tetap dikabari lewat Telegram, tetapi ringkasan AI, laporan harian, dan riwayat masukan lebih dari ${FREE_FEEDBACK_DAYS} hari tidak ditampilkan. Data tidak dihapus dan muncul lagi saat Pro aktif.`,
+    );
+  } else {
+    lines.push(
+      `⏳ <b>${what} berakhir ${idDate(unit.proUntil ?? 0)}</b> — ${name}`,
+      `Sisa ${r.daysLeft} hari. Setelah itu kartu kembali ke paket Gratis: masukan baru tetap dikabari lewat Telegram, tetapi ringkasan AI, laporan harian, dan riwayat masukan lebih dari ${FREE_FEEDBACK_DAYS} hari tidak ditampilkan.`,
+    );
+  }
+  lines.push("", `Lanjut Pro Rp${PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan: ${env.ADMIN_CONTACT ? `hubungi admin (${e(env.ADMIN_CONTACT)})` : "hubungi admin ripiw.id"}.`);
+  const base = dashboardBase(env);
+  if (base) lines.push(`<a href="${base}#/settings">Lihat paket di dasbor</a>`);
   return notifyUnit(env, db, unit, lines.join("\n"));
 }

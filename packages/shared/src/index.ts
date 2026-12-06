@@ -124,9 +124,10 @@ export const changePinSchema = z.object({ currentPin: pinSchema, newPin: pinSche
   message: "PIN baru harus berbeda", path: ["newPin"],
 });
 export const notifySchema = z.object({
-  high: z.boolean().optional(), all: z.boolean().optional(), daily: z.boolean().optional(),
+  severe: z.boolean().optional(), all: z.boolean().optional(), daily: z.boolean().optional(),
 });
-export type NotifyPrefs = { high: boolean; all: boolean; daily: boolean };
+/** severe: hanya keluhan berat (Pro tanpa "semua"); all: setiap masukan baru; daily: laporan harian (Pro). */
+export type NotifyPrefs = { severe: boolean; all: boolean; daily: boolean };
 export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
 export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
 
@@ -314,10 +315,10 @@ export type PlanKey = keyof typeof PLAN_LIMITS;
  * - Pro: semua masukan bila "semua" aktif; bila hanya "keluhan berat", kirim saat AI menilai prioritas tinggi
  *   atau saat masukan belum bisa dianalisis (AI gagal/kuota habis), agar tidak ada keluhan yang lolos.
  */
-export function shouldNotifyFeedback(o: { plan: PlanKey; notifyAll: boolean; notifyHigh: boolean; analyzed: boolean; priority: string | null }): boolean {
-  if (o.plan === "free") return o.notifyAll || o.notifyHigh;
+export function shouldNotifyFeedback(o: { plan: PlanKey; notifyAll: boolean; notifySevere: boolean; analyzed: boolean; priority: string | null }): boolean {
+  if (o.plan === "free") return o.notifyAll || o.notifySevere;
   if (o.notifyAll) return true;
-  if (!o.notifyHigh) return false;
+  if (!o.notifySevere) return false;
   return !o.analyzed || o.priority === "tinggi";
 }
 
@@ -358,6 +359,18 @@ export type FeedbackDto = {
   outcome: FeedbackOutcome | null;
 };
 
+/** Daftar masukan dibagi per halaman; hitungan status mengikuti filter lain tetapi tidak dibatasi halaman. */
+export const FEEDBACK_PAGE_SIZE = 10;
+export type FeedbackPageDto = {
+  items: FeedbackDto[];
+  /** Jumlah masukan yang cocok dengan seluruh filter (semua halaman). */
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Per status, dengan filter lain (jenis, kategori, prioritas, periode) tetapi tanpa filter status. */
+  counts: Record<FeedbackStatus, number>;
+};
+
 export type FeedbackHistoryDto = { status: FeedbackStatus; note: string | null; actor: "system" | "merchant" | "admin"; createdAt: number };
 export type FeedbackDetailDto = FeedbackDto & { history: FeedbackHistoryDto[] };
 
@@ -374,6 +387,8 @@ export type InsightStatsDto = {
   byStatus: Record<FeedbackStatus, number>;
   /** Masukan yang belum pernah dibuka merchant. */
   unread: number;
+  /** Masukan berstatus selesai dalam jendela statistik yang sama dengan `total` (bukan seluruh antrean). */
+  done: number;
   highPriorityNew: number;
 };
 
@@ -450,3 +465,25 @@ export type FeatureRequestDto = {
 };
 export type FeatureMessageDto = { id: number; from: "merchant" | "admin"; body: string; createdAt: number };
 export type FeatureRequestDetailDto = FeatureRequestDto & { messages: FeatureMessageDto[] };
+
+// ---- Pengingat masa Pro berakhir (Telegram) ----
+/** Sisa hari saat pengingat dikirim: H-7, H-3, H-1, lalu hari berakhir (0). */
+export const RENEWAL_REMINDER_DAYS = [7, 3, 1, 0] as const;
+/** Pengingat "sudah berakhir" tidak lagi dikirim bila masa Pro habis lebih dari ini. */
+export const RENEWAL_GRACE_DAYS = 2;
+
+/**
+ * Pengingat berikutnya untuk satu kartu, atau null. `sent` = jumlah pengingat yang sudah terkirim pada masa Pro ini (0..4).
+ * Bila beberapa tahap terlewat (mis. cron mati), hanya tahap paling mendesak yang dikirim, sekali.
+ */
+export function nextRenewalReminder(
+  u: { plan: string; proUntil: number | null }, sent: number, nowSec = Math.floor(Date.now() / 1000),
+): { stage: number; expired: boolean; daysLeft: number } | null {
+  if (u.plan !== "pro" || !u.proUntil) return null;
+  if (nowSec - u.proUntil > RENEWAL_GRACE_DAYS * 86400) return null;
+  const daysLeft = Math.ceil((u.proUntil - nowSec) / 86400);
+  let stage = -1;
+  RENEWAL_REMINDER_DAYS.forEach((d, i) => { if (daysLeft <= d) stage = i; });
+  if (stage < 0 || stage < sent) return null;
+  return { stage, expired: u.proUntil <= nowSec, daysLeft };
+}

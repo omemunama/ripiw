@@ -24,7 +24,7 @@ export const toCardDto = (u: Unit, aiUsed = 0): CardDto => ({
   waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
   trial: u.trial, effectivePlan: planOf(u), ai: { used: aiUsed, limit: PLAN_LIMITS[planOf(u)].aiPerMonth },
   active: u.active, activatedAt: u.activatedAt, tgConnected: !!u.tgChatId,
-  notify: { high: u.notifyHigh, all: u.notifyAll, daily: u.notifyWeekly }, // kolom notify_weekly dipakai ulang sebagai "laporan harian"
+  notify: { severe: u.notifySevere, all: u.notifyAll, daily: u.notifyDaily },
 });
 
 /** CardDto lengkap dengan pemakaian AI bulan ini. */
@@ -96,7 +96,7 @@ export async function applyPlace(
       status: "active", name, placeId: place.placeId, googleReviewUrl: place.reviewUrl,
       activatedAt: unit.activatedAt ?? now, updatedAt: now,
       // Aktivasi pertama: Pro gratis selama masa uji coba (tidak diberikan lagi saat ganti tempat).
-      ...(unit.activatedAt ? {} : { plan: "pro" as const, trial: true, proUntil: addMonths(now, TRIAL_MONTHS) }),
+      ...(unit.activatedAt ? {} : { plan: "pro" as const, trial: true, proUntil: addMonths(now, TRIAL_MONTHS), renewalStage: 0 }),
       ...(extra.merchantName ? { merchantName: extra.merchantName } : {}),
       ...(extra.waNumber ? { waNumber: extra.waNumber } : {}),
     }).where(eq(units.id, unit.id)),
@@ -111,11 +111,11 @@ export async function updateSettings(
 }
 
 /** Preferensi notifikasi Telegram. Sengaja tidak mengubah updated_at (dipakai sebagai versi logo). */
-export async function setNotify(db: Db, unitId: string, p: { high?: boolean; all?: boolean; daily?: boolean }) {
+export async function setNotify(db: Db, unitId: string, p: { severe?: boolean; all?: boolean; daily?: boolean }) {
   const set: Partial<typeof units.$inferInsert> = {};
-  if (p.high !== undefined) set.notifyHigh = p.high;
+  if (p.severe !== undefined) set.notifySevere = p.severe;
   if (p.all !== undefined) set.notifyAll = p.all;
-  if (p.daily !== undefined) set.notifyWeekly = p.daily;
+  if (p.daily !== undefined) set.notifyDaily = p.daily;
   if (Object.keys(set).length) await db.update(units).set(set).where(eq(units.id, unitId));
 }
 
@@ -125,7 +125,7 @@ export async function disconnectTelegram(db: Db, unitId: string) {
 
 /** Ganti PIN (pemanggil sudah memverifikasi PIN lama). */
 export async function changePin(db: Db, env: Bindings, unit: Unit, newPin: string) {
-  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, newPin), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
+  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, newPin), pinChangedAt: nowSec(), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
 }
 
 export async function setAlias(db: Db, unitId: string, alias: string | null) {
@@ -253,13 +253,14 @@ export async function markPaid(db: Db, unit: Unit, months: number) {
   const now = nowSec();
   const base = unit.plan === "pro" && (unit.proUntil ?? 0) > now ? unit.proUntil! : now;
   const proUntil = addMonths(base, months);
-  await db.update(units).set({ plan: "pro", proUntil, trial: false, updatedAt: now }).where(eq(units.id, unit.id));
+  // renewalStage 0: pengingat masa Pro dimulai lagi untuk periode yang baru.
+  await db.update(units).set({ plan: "pro", proUntil, trial: false, renewalStage: 0, updatedAt: now }).where(eq(units.id, unit.id));
   return proUntil;
 }
 
 export async function regeneratePin(db: Db, env: Bindings, unit: Unit) {
   const pin = generatePin(randomBytes);
-  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, pin), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
+  await db.update(units).set({ pinHash: await hashPin(env, unit.slug, pin), pinChangedAt: nowSec(), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
   return pin;
 }
 
@@ -324,6 +325,8 @@ export async function insertFeedback(
   v: {
     unitId: string; category?: string; message: string; customerName?: string; customerWa?: string; ipHash: string;
     src: Source; contactConsent: boolean;
+    /** 0 = masuk saat paket Free: tidak ikut laporan harian (hanya masukan masa Pro yang dihitung). */
+    reportId?: number | null;
   },
 ) {
   const id = crypto.randomUUID();

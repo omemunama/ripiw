@@ -4,14 +4,14 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  REQUEST_STATUSES, PLAN_LIMITS, isProActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
+  REQUEST_STATUSES, FEEDBACK_PAGE_SIZE, PLAN_LIMITS, isProActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
 import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoogleUser } from "./auth";
-import { CARD_COOKIE, CARD_SESSION_SEC, signCardSession, verifyCardSession } from "./crypto";
+import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionValid, cardSessionVersion, parseCardSession, signCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
-import { analytics, feedbackStats, getFeedbackDetail, listFeedback, updateFeedback } from "./data/inbox";
+import { analytics, feedbackStats, getFeedbackDetail, listFeedback, listFeedbackPage, updateFeedback } from "./data/inbox";
 import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
 import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
@@ -170,7 +170,7 @@ card.post("/login", async (c) => {
   if (check.result === "nopin") return c.json({ errors: { form: "Kartu ini belum punya PIN. Hubungi admin." } }, 403);
   if (check.result === "bad") return c.json({ errors: { form: `Kode/nama login atau PIN salah. Sisa percobaan: ${check.remaining}.` } }, 401);
   if (unit.status !== "active") return c.json({ errors: { form: "Kartu belum diaktivasi. Scan kartu untuk mengaktifkannya." } }, 409);
-  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug), {
+  setCookie(c, CARD_COOKIE, await signCardSession(c.env, unit.slug, cardSessionVersion(unit)), {
     httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
   });
   return c.json(await cardDto(dbOf(c), unit));
@@ -182,10 +182,11 @@ card.post("/logout", (c) => {
 });
 
 const requireCard: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const code = await verifyCardSession(c.env, getCookie(c, CARD_COOKIE));
-  if (!code) return c.json({ error: "unauthorized" }, 401);
-  const unit = await getUnitBySlug(dbOf(c), code);
-  if (!unit || unit.status !== "active") return c.json({ error: "unauthorized" }, 401);
+  const session = parseCardSession(getCookie(c, CARD_COOKIE));
+  if (!session) return c.json({ error: "unauthorized" }, 401);
+  const unit = await getUnitBySlug(dbOf(c), session.code);
+  // Sesi terikat pada versi PIN (hash + waktu ganti): setelah PIN diganti/diatur ulang, sesi di perangkat lain tidak berlaku lagi.
+  if (!unit || unit.status !== "active" || !(await cardSessionValid(c.env, session, cardSessionVersion(unit)))) return c.json({ error: "unauthorized" }, 401);
   c.set("card", unit);
   await next();
 };
@@ -212,6 +213,11 @@ card.post("/pin", async (c) => {
   if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
   if (check.result !== "ok") return c.json({ errors: { currentPin: check.result === "bad" ? `PIN salah. Sisa percobaan: ${check.remaining}.` : "PIN belum tersedia" } }, 401);
   await changePin(db, c.env, unit, parsed.data.newPin);
+  // Perangkat ini tetap masuk; perangkat lain harus login ulang dengan PIN baru.
+  const fresh = (await getUnitBySlug(db, unit.slug))!;
+  setCookie(c, CARD_COOKIE, await signCardSession(c.env, fresh.slug, cardSessionVersion(fresh)), {
+    httpOnly: true, secure: isSecure(c), sameSite: "Lax", path: "/api", maxAge: CARD_SESSION_SEC,
+  });
   return c.json({ ok: true });
 });
 
@@ -321,8 +327,10 @@ const feedbackFilter = (c: Context<AppEnv>) => ({
   priority: c.req.query("priority") || undefined,
 });
 
+const pageOf = (c: Context<AppEnv>) => Math.max(1, Math.floor(Number(c.req.query("page"))) || 1);
+
 card.get("/feedback", async (c) =>
-  c.json(await listFeedback(dbOf(c), { unitId: c.get("card").id, ...feedbackFilter(c), since: await sinceFor(c) })));
+  c.json(await listFeedbackPage(dbOf(c), { unitId: c.get("card").id, ...feedbackFilter(c), since: await sinceFor(c) }, pageOf(c))));
 
 card.get("/feedback/:id", async (c) => {
   const f = await getFeedbackDetail(dbOf(c), c.req.param("id"), c.get("card").id);
@@ -491,8 +499,8 @@ admin.get("/feedback", async (c) => {
   const db = dbOf(c);
   const code = c.req.query("code");
   const unit = code ? await getUnitBySlug(db, code) : null;
-  if (code && !unit) return c.json([]);
-  return c.json(await listFeedback(db, { unitId: unit?.id, ...feedbackFilter(c), limit: 200 }));
+  if (code && !unit) return c.json({ items: [], total: 0, page: 1, pageSize: FEEDBACK_PAGE_SIZE, counts: { baru: 0, diproses: 0, selesai: 0 } });
+  return c.json(await listFeedbackPage(db, { unitId: unit?.id, ...feedbackFilter(c) }, pageOf(c)));
 });
 
 admin.get("/feedback/:id", async (c) => {

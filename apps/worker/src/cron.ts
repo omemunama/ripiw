@@ -1,10 +1,11 @@
-// Tugas terjadwal (Cron Trigger): laporan harian Pro, 08:00 WIB untuk hari kemarin.
+// Tugas terjadwal (Cron Trigger): laporan harian Pro, 08:00 WIB untuk hari kemarin, dan pengingat masa Pro berakhir.
 // Dijalankan tiap 10 menit selama satu jam; tiap putaran memproses sejumlah kecil kartu (batas subrequest
 // paket Free) dan melewati yang laporannya sudah ada, jadi aman diulang.
 import { createDb } from "@ripiw/db";
 import { generateDailyReport, pendingForCron, reportDay } from "./data/reports";
 import type { Bindings } from "./env";
 import { notifyReport } from "./notify";
+import { sendRenewalReminders } from "./renewal";
 
 export const CRON_DAILY = "*/10 1 * * *";
 const PER_RUN = 5;
@@ -16,11 +17,16 @@ export async function runScheduled(_cron: string, env: Bindings) {
   for (const unit of pending) {
     try {
       const { daily, summary } = await generateDailyReport(env, db, unit, day);
-      if (!unit.tgChatId || !unit.notifyWeekly) continue; // kolom notify_weekly kini berarti "laporan harian"
+      if (!unit.tgChatId || !unit.notifyDaily) continue;
       if (daily) await notifyReport(env, db, unit, daily);
       if (summary) await notifyReport(env, db, unit, summary);
     } catch (err) {
       console.error("laporan harian gagal", unit.slug, err);
     }
+  }
+  try {
+    await sendRenewalReminders(env, db);
+  } catch (err) {
+    console.error("pengingat masa Pro gagal", err);
   }
 }

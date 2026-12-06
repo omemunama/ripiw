@@ -34,21 +34,32 @@ export async function hashPin(env: Bindings, code: string, pin: string) {
 export const CARD_COOKIE = "ripiw_card";
 export const CARD_SESSION_SEC = 30 * 24 * 3600;
 
-export async function signCardSession(env: Bindings, code: string) {
+/**
+ * Versi sesi: potongan hash PIN dan waktu terakhir PIN diganti. Mengganti atau mengatur ulang PIN mencabut semua
+ * sesi lama, termasuk bila PIN dikembalikan ke nilai sebelumnya (waktunya tetap berubah).
+ */
+export const cardSessionVersion = (u: { pinHash: string; pinChangedAt: number }) => `${u.pinHash.slice(0, 16)}.${u.pinChangedAt}`;
+
+export async function signCardSession(env: Bindings, code: string, version: string) {
   const exp = Math.floor(Date.now() / 1000) + CARD_SESSION_SEC;
-  const sig = await (await makeHmac(pepper(env)))(`card-session:${code}:${exp}`);
+  const sig = await (await makeHmac(pepper(env)))(`card-session:${code}:${exp}:${version}`);
   return `${code}.${exp}.${sig}`;
 }
 
-/** Kembalikan kode bila tanda tangan valid dan belum kedaluwarsa. */
-export async function verifyCardSession(env: Bindings, token: string | undefined): Promise<string | null> {
+/** Urai token sesi dan periksa masa berlakunya (tanda tangan diperiksa terpisah, butuh data kartu). */
+export function parseCardSession(token: string | undefined): { code: string; exp: number; sig: string } | null {
   if (!token) return null;
   const [code, expStr, sig] = token.split(".");
   if (!code || !expStr || !sig) return null;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return null;
-  const expected = await (await makeHmac(pepper(env)))(`card-session:${code}:${exp}`);
-  return timingSafeEqual(sig, expected) ? code : null;
+  return { code, exp, sig };
+}
+
+/** Tanda tangan sesi cocok dengan versi PIN kartu saat ini? */
+export async function cardSessionValid(env: Bindings, s: { code: string; exp: number; sig: string }, version: string): Promise<boolean> {
+  const expected = await (await makeHmac(pepper(env)))(`card-session:${s.code}:${s.exp}:${version}`);
+  return timingSafeEqual(s.sig, expected);
 }
 
 // ---- Tautan hubung Telegram (stateless): "kode_exp_sig" (hanya a-z0-9_ agar valid sebagai parameter /start) ----

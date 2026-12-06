@@ -26,6 +26,8 @@ export type Bindings = {
   TELEGRAM_WEBHOOK_SECRET?: string;
   /** Opsional: chat_id Telegram admin untuk pemberitahuan permintaan fitur baru. */
   ADMIN_TELEGRAM_CHAT_ID?: string;
+  /** Opsional: cara menghubungi admin untuk perpanjangan Pro, ditulis di pengingat Telegram (mis. "WhatsApp 0812-3456-7890"). */
+  ADMIN_CONTACT?: string;
   /** "1" hanya di .dev.vars lokal: mengaktifkan /api/auth/dev-login. JANGAN diset di produksi. */
   DEV_LOGIN?: string;
 };

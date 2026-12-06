@@ -16,7 +16,7 @@ export async function processNewFeedback(env: Bindings, db: Db, unit: Unit, id: 
     const a = withinQuota ? await analyzeFeedback(env, input, meterFor(db, unit.id, "feedback")) : null;
     if (a) await saveAnalysis(db, id, a, !!input.category);
     const send = shouldNotifyFeedback({
-      plan, notifyAll: unit.notifyAll, notifyHigh: unit.notifyHigh, analyzed: !!a, priority: a?.priority ?? null,
+      plan, notifyAll: unit.notifyAll, notifySevere: unit.notifySevere, analyzed: !!a, priority: a?.priority ?? null,
     });
     if (!unit.tgChatId || !send) return;
     const f = await getFeedbackDetail(db, id);

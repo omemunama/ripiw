@@ -29,6 +29,7 @@ export const units = sqliteTable(
     slug: text("slug").notNull().unique(),
     alias: text("alias").unique(), // nama login pilihan merchant (pengganti kode saat login); NULL = tidak ada
     pinHash: text("pin_hash").notNull().default(""), // kosong = belum ada PIN (admin harus membuat ulang)
+    pinChangedAt: integer("pin_changed_at").notNull().default(0), // epoch detik; ikut tanda tangan sesi, jadi ganti PIN mencabut sesi lama
     status: text("status", { enum: ["unclaimed", "active"] }).notNull().default("unclaimed"),
     name: text("name"), // nama tempat (dari Google Maps)
     placeId: text("place_id"),
@@ -45,10 +46,12 @@ export const units = sqliteTable(
     batchId: text("batch_id"),
     // Notifikasi Telegram: chat_id terisi setelah merchant menekan Start di bot lewat tautan khusus.
     tgChatId: text("tg_chat_id"),
-    notifyHigh: integer("notify_high", { mode: "boolean" }).notNull().default(true), // keluhan prioritas tinggi
+    notifySevere: integer("notify_severe", { mode: "boolean" }).notNull().default(true), // hanya keluhan berat (Pro tanpa notify_all)
     notifyAll: integer("notify_all", { mode: "boolean" }).notNull().default(false), // semua masukan baru
-    notifyWeekly: integer("notify_weekly", { mode: "boolean" }).notNull().default(true),
-    notifyMonthly: integer("notify_monthly", { mode: "boolean" }).notNull().default(true),
+    notifyDaily: integer("notify_daily", { mode: "boolean" }).notNull().default(true), // laporan harian (Pro)
+    notifyMonthly: integer("notify_monthly", { mode: "boolean" }).notNull().default(true), // tidak dipakai lagi (laporan bulanan dihentikan); belum dihapus agar tidak ada data hilang
+    // Pengingat masa Pro berakhir yang sudah terkirim: 0 = belum ada, 1..4 = H-7, H-3, H-1, berakhir. Diulang dari 0 saat diperpanjang.
+    renewalStage: integer("renewal_stage").notNull().default(0),
     createdAt: integer("created_at").notNull().default(now),
     activatedAt: integer("activated_at"),
     updatedAt: integer("updated_at").notNull().default(now),

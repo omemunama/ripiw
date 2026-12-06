@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AnalyticsRange } from "@ripiw/shared";
-import { api, type CardFull, type Me, type Period } from "./api";
+import { api, type CardFull, type FeedbackQuery, type Me, type Period } from "./api";
 import { Login } from "./Login";
 import { Analytics } from "./Analytics";
 import { AdminCardDetail, AdminSettings } from "./Admin";
@@ -28,14 +28,16 @@ function useHash() {
 // Objek/fungsi stabil (referensi tetap) agar komponen tidak memuat ulang terus-menerus.
 const cardOps: FeedbackOps = {
   base: "#/feedback",
+  key: "card",
   autoRead: true,
-  list: (p: Period) => api.cardFeedback(p),
+  list: (q: FeedbackQuery) => api.cardFeedback(q),
   get: api.cardFeedbackOne,
   update: api.updateCardFeedback,
 };
 const adminOps: FeedbackOps = {
   base: "#/admin/feedback",
-  list: () => api.adminFeedback(),
+  key: "admin",
+  list: (q: FeedbackQuery) => api.adminFeedback(q),
   get: api.adminFeedbackOne,
   update: api.updateAdminFeedback,
 };

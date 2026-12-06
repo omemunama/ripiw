@@ -14,6 +14,15 @@ export const telegramReady = (env: Bindings) =>
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 export { esc as tgEscape };
 
+/**
+ * Balasan Telegram yang berarti chat tidak terjangkau lagi (bot diblokir, akun dihapus, chat hilang).
+ * Kesalahan lain dengan status 400 (mis. format pesan salah) TIDAK boleh memutus koneksi merchant.
+ */
+export function isUnreachable(status: number, description: string | undefined): boolean {
+  if (status === 403) return true;
+  return status === 400 && /chat not found|user is deactivated|bot was blocked|bot was kicked/i.test(description ?? "");
+}
+
 /** Kirim pesan HTML. Mengembalikan "ok" | "blocked" (bot diblokir/chat hilang) | "error". */
 export async function sendTelegram(env: Bindings, chatId: string, html: string): Promise<"ok" | "blocked" | "error"> {
   if (!env.TELEGRAM_BOT_TOKEN) return "error";
@@ -24,7 +33,10 @@ export async function sendTelegram(env: Bindings, chatId: string, html: string):
       body: JSON.stringify({ chat_id: chatId, text: html.slice(0, 3900), parse_mode: "HTML", disable_web_page_preview: true }),
     });
     if (res.ok) return "ok";
-    return res.status === 403 || res.status === 400 ? "blocked" : "error";
+    const body = (await res.json().catch(() => ({}))) as { description?: string };
+    const blocked = isUnreachable(res.status, body.description);
+    console.warn("Telegram menolak pesan", res.status, body.description ?? "", blocked ? "(diputus)" : "");
+    return blocked ? "blocked" : "error";
   } catch {
     return "error";
   }

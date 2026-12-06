@@ -128,7 +128,7 @@ export function AdminCardDetail({ code }: { code: string }) {
 
   const ops = useMemo<FeedbackOps>(() => ({
     base: "#/admin/feedback",
-    list: () => api.adminFeedback(code),
+    list: (q) => api.adminFeedback(q, code),
     get: api.adminFeedbackOne,
     update: api.updateAdminFeedback,
   }), [code]);

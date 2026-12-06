@@ -183,7 +183,7 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
 }
 
 const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
-  { key: "high", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
+  { key: "severe", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
   { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
   { key: "daily", title: "Laporan harian", sub: "Ringkasan tiap pagi, dikirim ke Telegram bila ada aktivitas", pro: true },
 ];
@@ -244,9 +244,9 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
             const locked = !!t.pro && card.effectivePlan !== "pro";
             // Free tanpa AI: pilihan "keluhan berat" tidak ada; satu saklar "semua masukan" mewakili keduanya.
             const free = card.effectivePlan !== "pro";
-            const checked = t.key === "all" && free ? card.notify.all || card.notify.high : !locked && card.notify[t.key];
-            const patch = (v: boolean) => (t.key === "all" && free ? { all: v, high: v } : { [t.key]: v });
-            if (t.key === "high" && free) return null;
+            const checked = t.key === "all" && free ? card.notify.all || card.notify.severe : !locked && card.notify[t.key];
+            const patch = (v: boolean) => (t.key === "all" && free ? { all: v, severe: v } : { [t.key]: v });
+            if (t.key === "severe" && free) return null;
             return (
               <label key={t.key} className="switch" style={locked ? { opacity: 0.6 } : undefined}>
                 <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}{locked && <span className="badge b-sec" style={{ marginLeft: 6 }}>Pro</span>}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>

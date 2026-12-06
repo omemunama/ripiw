@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, contactMessage, whatsappUrl, FEEDBACK_OUTCOMES, reportBatchSize, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, contactMessage, whatsappUrl, FEEDBACK_OUTCOMES, reportBatchSize, nextRenewalReminder, RENEWAL_REMINDER_DAYS, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -130,17 +130,17 @@ describe("paket Free/Pro", () => {
 });
 
 describe("notifikasi masukan baru", () => {
-  const base = { notifyAll: false, notifyHigh: true, analyzed: false, priority: null as string | null };
+  const base = { notifyAll: false, notifySevere: true, analyzed: false, priority: null as string | null };
   it("Free tidak memakai AI dan kuota AI-nya 0", () => {
     expect(PLAN_LIMITS.free.aiPerMonth).toBe(0);
     expect(PLAN_LIMITS.pro.aiPerMonth).toBeGreaterThan(0);
   });
   it("Free dikabari untuk setiap masukan walau tanpa analisis", () => {
     expect(shouldNotifyFeedback({ ...base, plan: "free" })).toBe(true);
-    expect(shouldNotifyFeedback({ ...base, plan: "free", notifyHigh: false, notifyAll: true })).toBe(true);
+    expect(shouldNotifyFeedback({ ...base, plan: "free", notifySevere: false, notifyAll: true })).toBe(true);
   });
   it("Free diam bila semua pilihan notifikasi dimatikan", () => {
-    expect(shouldNotifyFeedback({ ...base, plan: "free", notifyHigh: false, notifyAll: false })).toBe(false);
+    expect(shouldNotifyFeedback({ ...base, plan: "free", notifySevere: false, notifyAll: false })).toBe(false);
   });
   it("Pro 'semua masukan' dikabari untuk apa pun", () => {
     expect(shouldNotifyFeedback({ ...base, plan: "pro", notifyAll: true, analyzed: true, priority: "rendah" })).toBe(true);
@@ -154,7 +154,7 @@ describe("notifikasi masukan baru", () => {
     expect(shouldNotifyFeedback({ ...base, plan: "pro", analyzed: false })).toBe(true);
   });
   it("Pro dengan semua pilihan mati tidak dikabari", () => {
-    expect(shouldNotifyFeedback({ ...base, plan: "pro", notifyHigh: false, analyzed: true, priority: "tinggi" })).toBe(false);
+    expect(shouldNotifyFeedback({ ...base, plan: "pro", notifySevere: false, analyzed: true, priority: "tinggi" })).toBe(false);
   });
 });
 
@@ -192,4 +192,33 @@ describe("penanganan masukan", () => {
     expect(feedbackUpdateSchema.safeParse({ outcome: "lain" }).success).toBe(false);
     expect(FEEDBACK_OUTCOMES).toHaveLength(4);
   });
+});
+
+describe("nextRenewalReminder", () => {
+  const DAY = 86400;
+  const now = 1_800_000_000;
+  const pro = (inSec: number) => ({ plan: "pro", proUntil: now + inSec });
+  it("belum waktunya bila sisa lebih dari 7 hari", () => expect(nextRenewalReminder(pro(8 * DAY), 0, now)).toBeNull());
+  it("H-7, H-3, H-1 berurutan", () => {
+    expect(nextRenewalReminder(pro(6.5 * DAY), 0, now)?.stage).toBe(0);
+    expect(nextRenewalReminder(pro(6.5 * DAY), 1, now)).toBeNull();
+    expect(nextRenewalReminder(pro(2.5 * DAY), 1, now)?.stage).toBe(1);
+    expect(nextRenewalReminder(pro(0.5 * DAY), 2, now)?.stage).toBe(2);
+  });
+  it("tahap yang terlewat dilompati: hanya yang paling mendesak, sekali", () => {
+    const r = nextRenewalReminder(pro(2 * DAY), 0, now); // H-7 dan H-3 belum terkirim
+    expect(r?.stage).toBe(1);
+    expect(nextRenewalReminder(pro(2 * DAY), (r?.stage ?? 0) + 1, now)).toBeNull();
+  });
+  it("saat berakhir: pesan 'sudah berakhir' sekali, lalu berhenti; tidak untuk masa lama", () => {
+    const r = nextRenewalReminder(pro(-60), 3, now);
+    expect(r).toMatchObject({ stage: 3, expired: true });
+    expect(nextRenewalReminder(pro(-60), 4, now)).toBeNull();
+    expect(nextRenewalReminder(pro(-3 * DAY), 0, now)).toBeNull();
+  });
+  it("tidak untuk paket Free atau tanpa tanggal", () => {
+    expect(nextRenewalReminder({ plan: "free", proUntil: now + DAY }, 0, now)).toBeNull();
+    expect(nextRenewalReminder({ plan: "pro", proUntil: null }, 0, now)).toBeNull();
+  });
+  it("tahapnya sesuai konstanta", () => expect(RENEWAL_REMINDER_DAYS).toEqual([7, 3, 1, 0]));
 });
