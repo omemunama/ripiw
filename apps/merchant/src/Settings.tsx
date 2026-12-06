@@ -74,8 +74,8 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
 
 const COMPARE: { what: string; free: string; pro: string }[] = [
   { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
-  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan, atau hanya yang berat" },
-  { what: "AI memilah & meringkas masukan", free: "–", pro: "✓ Jenis, prioritas, ringkasan, saran" },
+  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru" },
+  { what: "AI memilah & meringkas masukan", free: "–", pro: "✓ Jenis, prioritas, ringkasan & saran" },
   { what: "Laporan perbaikan dari AI", free: "–", pro: "✓ Tiap minggu & bulan" },
   { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
 ];
