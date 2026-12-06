@@ -26,7 +26,7 @@ function Attention({ stats, href }: { stats: InsightStatsDto; href: string }) {
           <a href={href} className="stat warn">
             <span className="l">Sedang diproses <Icon n="clock" size={18} /></span>
             <span className="n tnum">{stats.byStatus.diproses}</span>
-            <span className="s">Menunggu catatan selesai</span>
+            <span className="s">Belum ditandai selesai</span>
           </a>
         </div>
         <div className="row divider" style={{ justifyContent: "space-between" }}>

@@ -256,7 +256,7 @@ export const PRIORITIES = ["tinggi", "sedang", "rendah"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 export const feedbackStatusSchema = z.object({ status: z.enum(FEEDBACK_STATUSES) });
-/** Perubahan penanganan: status (catatan wajib saat "selesai"), koreksi kategori/prioritas. */
+/** Perubahan penanganan: status (catatan opsional), koreksi kategori/prioritas. */
 export const feedbackUpdateSchema = z
   .object({
     status: z.enum(FEEDBACK_STATUSES).optional(),
@@ -264,8 +264,7 @@ export const feedbackUpdateSchema = z
     category: z.enum(FEEDBACK_CATEGORIES).optional(),
     priority: z.enum(PRIORITIES).optional(),
   })
-  .refine((v) => v.status || v.category || v.priority, { message: "Tidak ada perubahan", path: ["form"] })
-  .refine((v) => v.status !== "selesai" || !!v.note, { message: "Catatan penanganan wajib diisi saat status Selesai", path: ["note"] });
+  .refine((v) => v.status || v.category || v.priority, { message: "Tidak ada perubahan", path: ["form"] });
 export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
 /** Riwayat masukan paket Free dibatasi 7 hari (FR-10). */

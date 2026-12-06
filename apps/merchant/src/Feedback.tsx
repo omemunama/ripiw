@@ -223,8 +223,8 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
               {FEEDBACK_STATUSES.map((s) => <button type="button" key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>{STATUS_LABEL[s]}</button>)}
             </div>
           </div>
-          <label className="fld"><span style={{ fontWeight: 600 }}>Catatan penanganan</span>
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Tulis tindakan yang dilakukan (wajib diisi saat status diubah menjadi Selesai)…" /></label>
+          <label className="fld"><span style={{ fontWeight: 600 }}>Catatan penanganan <span className="mut" style={{ fontWeight: 400 }}>(opsional)</span></span>
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Boleh dikosongkan. Tulis tindakan yang dilakukan jika ingin dicatat…" /></label>
           {fieldErr.note && <p className="err" style={{ margin: 0 }}>{fieldErr.note}</p>}
           {error && !fieldErr.note && <p className="err" style={{ margin: 0 }}>{error}</p>}
           {saved && <p className="ok" style={{ margin: 0 }}>{saved}</p>}

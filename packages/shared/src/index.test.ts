@@ -96,8 +96,8 @@ describe("alias login", () => {
 });
 
 describe("penanganan masukan", () => {
-  it("Selesai wajib catatan", () => {
-    expect(feedbackUpdateSchema.safeParse({ status: "selesai" }).success).toBe(false);
+  it("Selesai boleh tanpa catatan", () => {
+    expect(feedbackUpdateSchema.safeParse({ status: "selesai" }).success).toBe(true);
     expect(feedbackUpdateSchema.safeParse({ status: "selesai", note: "Sudah ditangani" }).success).toBe(true);
     expect(feedbackUpdateSchema.safeParse({ status: "diproses" }).success).toBe(true);
   });
