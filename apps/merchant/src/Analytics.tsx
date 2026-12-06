@@ -20,7 +20,7 @@ type Props = {
   periodToggle?: boolean;
   /** Tampilkan bagian AI Insight (laporan mingguan/bulanan) — hanya sesi merchant. */
   insight?: boolean;
-  /** Paket Pro aktif? false = rentang 30 hari/semua waktu dan laporan AI terkunci. Default true (admin). */
+  /** Paket Pro aktif? false = laporan perbaikan terkunci. Default true (admin). */
   pro?: boolean;
 };
 
@@ -57,7 +57,7 @@ export function Analytics({ title = "Analitik & AI Insight", loadAnalytics, load
         )}
         <div className="chips">
           {RANGES.map((r) => (
-            <button key={r.id} className={range === r.id ? "chip on" : "chip"} aria-pressed={range === r.id} disabled={!pro && r.id !== "7d"} title={!pro && r.id !== "7d" ? "Khusus paket Pro" : undefined} onClick={() => setRange(r.id)}>{r.label}{!pro && r.id !== "7d" ? " 🔒" : ""}</button>
+            <button key={r.id} className={range === r.id ? "chip on" : "chip"} aria-pressed={range === r.id} onClick={() => setRange(r.id)}>{r.label}</button>
           ))}
         </div>
       </div>
@@ -169,7 +169,7 @@ function LockedInsight() {
     <section id="ai-insight" className="sec">
       <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
       <div className="card insight">
-        <span className="mut">Laporan AI mingguan dan bulanan (kelebihan, masalah utama, dan rekomendasi) tersedia di paket Pro. Ringkasan AI per masukan tetap berjalan di paket Free sesuai kuota bulanan.</span>
+        <span className="mut">Laporan perbaikan mingguan dan bulanan (kelebihan, masalah utama, dan saran langkah) tersedia di paket Pro.</span>
         <a href="#/settings" className="btn">Lihat paket</a>
       </div>
     </section>

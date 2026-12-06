@@ -24,7 +24,7 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
   const proActive = card.effectivePlan === "pro";
   const expired = !proActive && card.plan === "pro" && !!card.proUntil;
   const daysLeft = proActive ? Math.max(0, Math.ceil((card.proUntil! - Date.now() / 1000) / 86400)) : 0;
-  const { used, limit } = card.ai;
+  const quotaOut = card.ai.used >= card.ai.limit;
   const [manage, setManage] = useState(false);
   return (
     <>
@@ -36,32 +36,24 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div>
               <div className="row" style={{ gap: 8 }}>
-                <b>Paket {proActive ? "Pro" : "Free"}</b>
-                <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? (card.trial ? "Uji coba gratis" : "Aktif") : expired ? "Berakhir" : "Gratis"}</span>
+                <b>Paket {proActive ? "Pro" : "Gratis"}</b>
+                <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? (card.trial ? "Bulan gratis" : "Aktif") : expired ? "Berakhir" : "Gratis"}</span>
               </div>
               <span className="mut sm tnum">
                 {proActive ? `Berlaku hingga ${fmtDate(card.proUntil!)} (${daysLeft} hari lagi)`
-                  : expired ? `Pro berakhir ${fmtDate(card.proUntil!)}` : `Riwayat masukan ${PLAN_LIMITS.free.historyDays} hari terakhir`}
+                  : expired ? `Pro berakhir ${fmtDate(card.proUntil!)}` : "Cukup untuk mulai menerima masukan"}
               </span>
             </div>
             <button className="sec" onClick={() => setManage(!manage)}>{proActive && !card.trial ? "Kelola" : "Upgrade"}</button>
           </div>
-          <div>
-            <div className="row" style={{ justifyContent: "space-between" }}><span className="sm">Analisis AI bulan ini</span><span className="sm tnum" style={{ fontWeight: 600 }}>{used}/{limit}</span></div>
-            <progress value={Math.min(used, limit)} max={limit} style={{ width: "100%" }} />
-            {used >= limit && <span className="hint" style={{ margin: 0 }}>Kuota habis. Masukan baru tetap masuk, tetapi tanpa ringkasan AI sampai bulan depan{proActive ? "" : " atau upgrade ke Pro"}.</span>}
-          </div>
-          {!proActive && (
-            <ul className="mut sm" style={{ margin: 0, paddingLeft: 18 }}>
-              <li>Pro: riwayat masukan tanpa batas, analisis AI hingga {PLAN_LIMITS.pro.aiPerMonth}/bulan</li>
-              <li>Pro: laporan AI mingguan &amp; bulanan, notifikasi semua masukan, statistik 30 hari dan semua waktu</li>
-            </ul>
-          )}
-          {proActive && card.trial && daysLeft <= 14 && <p className="hint" style={{ margin: 0 }}>Uji coba Pro segera berakhir. Setelah itu akun kembali ke paket Free (data tidak dihapus; masukan lama tersimpan dan terlihat lagi saat Pro aktif).</p>}
-          {manage && <p className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")}/bulan. Peningkatan dan perpanjangan diproses admin ripiw.id: hubungi admin untuk tagihan, lalu kirim bukti transfer; masa aktif diperbarui setelah dikonfirmasi.</p>}
+          {quotaOut && <p className="hint" style={{ margin: 0 }}>Ringkasan otomatis bulan ini sudah habis. Masukan baru tetap masuk dan bisa dibaca seperti biasa{proActive ? "." : "; upgrade ke Pro untuk jatah yang jauh lebih besar."}</p>}
+          {proActive && card.trial && daysLeft <= 7 && <p className="hint" style={{ margin: 0 }}>Bulan gratis Pro segera berakhir. Setelah itu akun kembali ke paket Gratis. Data tidak dihapus: masukan lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
+          {manage && <p className="hint" style={{ margin: 0 }}><b>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan.</b> Hubungi admin ripiw.id untuk tagihan, lalu kirim bukti transfer. Pro aktif setelah pembayaran dikonfirmasi.</p>}
           {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
         </div>
       </section>
+
+      {!(proActive && !card.trial) && <PlanCompare />}
 
       <section className="sec">
         <h2>Usulan fitur</h2>
@@ -77,6 +69,28 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
       <TelegramSection card={card} onChange={onChange} />
       <Security onLogout={onLogout} />
     </>
+  );
+}
+
+const COMPARE: { what: string; free: string; pro: string }[] = [
+  { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
+  { what: "Dikabari lewat Telegram", free: "Keluhan berat saja", pro: "Setiap masukan baru" },
+  { what: "Laporan perbaikan dari AI", free: "–", pro: "✓ Tiap minggu & bulan" },
+  { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
+];
+
+function PlanCompare() {
+  return (
+    <section className="sec">
+      <h2>Bandingkan paket</h2>
+      <div className="card">
+        <table className="tbl cmp">
+          <thead><tr><th></th><th>Gratis</th><th className="pro">Pro</th></tr></thead>
+          <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}</td><td>{r.free}</td><td className="pro">{r.pro}</td></tr>)}</tbody>
+        </table>
+        <span className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Pro gratis di bulan pertama.</span>
+      </div>
+    </section>
   );
 }
 
@@ -174,10 +188,10 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
 }
 
 const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
-  { key: "high", title: "Keluhan prioritas tinggi saja", sub: "Kirim pesan instan jika ada keluhan mendesak" },
+  { key: "high", title: "Keluhan berat saja", sub: "Pesan langsung jika ada keluhan yang mendesak" },
   { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk", pro: true },
-  { key: "weekly", title: "Laporan AI mingguan", sub: "Setiap Senin pukul 08:00 WIB", pro: true },
-  { key: "monthly", title: "Laporan AI bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB", pro: true },
+  { key: "weekly", title: "Laporan perbaikan mingguan", sub: "Setiap Senin pukul 08:00 WIB", pro: true },
+  { key: "monthly", title: "Laporan perbaikan bulanan", sub: "Setiap tanggal 1 pukul 08:00 WIB", pro: true },
 ];
 
 function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
@@ -225,7 +239,7 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
           </div>
         ) : (
           <>
-            <span className="mut">Terima keluhan penting langsung di Telegram. Laporan AI dan notifikasi semua masukan tersedia di Pro.</span>
+            <span className="mut">Terima keluhan penting langsung di Telegram. Notifikasi setiap masukan dan laporan perbaikan tersedia di Pro.</span>
             <button className="block" onClick={() => void connect()}><Icon n="send" size={18} />{waiting ? "Menunggu Start di Telegram…" : "Hubungkan Telegram"}</button>
           </>
         )}

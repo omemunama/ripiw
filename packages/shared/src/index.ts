@@ -272,7 +272,7 @@ export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 export const FREE_FEEDBACK_DAYS = 7;
 
 /** Pro gratis untuk kartu yang baru diaktivasi. */
-export const TRIAL_MONTHS = 3;
+export const TRIAL_MONTHS = 1;
 /** Harga acuan (rupiah) untuk teks di aplikasi; penagihan tetap manual lewat admin. */
 export const PRO_PRICE_IDR = 15000;
 
@@ -282,7 +282,7 @@ export const PRO_PRICE_IDR = 15000;
  * aiPerMonth: jumlah analisis masukan oleh AI per bulan kalender WIB (masukan tetap tersimpan walau tanpa analisis).
  */
 export const PLAN_LIMITS = {
-  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 15, reports: false, notifyAll: false, rangeDays: 7 },
+  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 15, reports: false, notifyAll: false, rangeDays: null as number | null },
   pro: { historyDays: null as number | null, aiPerMonth: 300, reports: true, notifyAll: true, rangeDays: null as number | null },
 } as const;
 export type PlanKey = keyof typeof PLAN_LIMITS;

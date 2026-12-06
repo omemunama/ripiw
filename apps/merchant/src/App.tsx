@@ -129,7 +129,7 @@ export function App() {
       <>
         <div className="brand">
           <img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
-          <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Free"}</span>
+          <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Gratis"}</span>
         </div>
         <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant" style={{ position: "relative" }}><Icon n="person" />{reqUnread > 0 && <span className="dot" aria-label={`${reqUnread} balasan baru`}>{reqUnread}</span>}</a>
       </>

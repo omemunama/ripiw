@@ -70,7 +70,7 @@ function InsightCard({ r, pro }: { r: AiReportDto | null; pro: boolean }) {
     return (
       <section className="sec" aria-labelledby="ins">
         <div className="sechead"><div className="row" style={{ gap: 4 }}><span style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2 id="ins">AI Insight</h2></div><span className="badge b-sec">Pro</span></div>
-        <div className="card"><span className="mut">Laporan AI mingguan dan bulanan tersedia di paket Pro.</span><a href="#/settings" className="btn">Lihat paket</a></div>
+        <div className="card"><span className="mut">Laporan perbaikan mingguan dan bulanan dari AI tersedia di paket Pro.</span><a href="#/settings" className="btn">Lihat paket</a></div>
       </section>
     );
   }
@@ -109,9 +109,9 @@ function PlanNotice({ card }: { card: CardFull }) {
   const now = Date.now() / 1000;
   const left = card.proUntil ? Math.ceil((card.proUntil - now) / 86400) : null;
   let text = "";
-  if (card.effectivePlan === "pro" && card.trial && left !== null && left <= 14) text = `Uji coba Pro berakhir ${left <= 0 ? "hari ini" : `${left} hari lagi`}.`;
-  else if (card.effectivePlan === "free" && card.plan === "pro") text = "Masa Pro sudah berakhir; akun kembali ke paket Free.";
-  else if (card.effectivePlan === "free" && card.ai.used >= card.ai.limit) text = "Kuota analisis AI bulan ini habis. Masukan tetap masuk tanpa ringkasan AI.";
+  if (card.effectivePlan === "pro" && card.trial && left !== null && left <= 7) text = `Bulan gratis Pro berakhir ${left <= 0 ? "hari ini" : `${left} hari lagi`}.`;
+  else if (card.effectivePlan === "free" && card.plan === "pro") text = "Masa Pro sudah berakhir; akun kembali ke paket Gratis.";
+  else if (card.effectivePlan === "free" && card.ai.used >= card.ai.limit) text = "Ringkasan otomatis bulan ini sudah habis. Masukan tetap masuk seperti biasa.";
   if (!text) return null;
   return <div className="callout"><span className="sm">{text}</span><a href="#/settings" className="btn">Lihat paket</a></div>;
 }

@@ -116,7 +116,7 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
       <section aria-label="Daftar masukan pelanggan" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {shown.map((f) => <FeedbackCard key={f.id} f={f} base={ops.base} showUnit={showUnit} />)}
       </section>
-      {freeNote && <p className="mut sm">Paket Free menampilkan riwayat masukan {FREE_FEEDBACK_DAYS} hari terakhir.</p>}
+      {freeNote && <p className="mut sm">Paket Gratis menampilkan masukan {FREE_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
     </>
   );
 }
@@ -171,7 +171,7 @@ export function FeedbackDetail({ id, ops, backHref }: { id: string; ops: Feedbac
 
       <section className="sec">
         <div className="sechead">
-          <div className="row" style={{ gap: 4 }}><span className="t-ok" style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>Analisis AI</h2></div>
+          <div className="row" style={{ gap: 4 }}><span className="t-ok" style={{ color: "var(--primary)" }}><Icon n="spark" /></span><h2>Ringkasan otomatis</h2></div>
           {f.sentiment && <span className="sm t-ok" style={{ fontWeight: 600 }}>Selesai dianalisis</span>}
         </div>
         {f.sentiment ? (
