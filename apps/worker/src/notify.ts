@@ -1,6 +1,6 @@
 // Pesan notifikasi Telegram: masukan baru dan laporan AI.
 import type { Db } from "@ripiw/db";
-import { FREE_FEEDBACK_DAYS, PRO_PRICE_IDR, ROLLUP_EVERY, type AiReportDto, type FeedbackDto } from "@ripiw/shared";
+import { FREE_FEEDBACK_DAYS, PIN_LOCK_SECONDS, PRO_PRICE_IDR, ROLLUP_EVERY, type AiReportDto, type FeedbackDto } from "@ripiw/shared";
 import { notifyUnit, sendTelegram, tgEscape as e } from "./telegram";
 import type { Bindings, Unit } from "./env";
 
@@ -93,5 +93,18 @@ export async function notifyRenewal(env: Bindings, db: Db, unit: Unit, r: { expi
   lines.push("", `Lanjut Pro Rp${PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan: ${env.ADMIN_CONTACT ? `hubungi admin (${e(env.ADMIN_CONTACT)})` : "hubungi admin ripiw.id"}.`);
   const base = dashboardBase(env);
   if (base) lines.push(`<a href="${base}#/settings">Lihat paket di dasbor</a>`);
+  return notifyUnit(env, db, unit, lines.join("\n"));
+}
+
+/** Ke merchant: beberapa kali percobaan masuk dengan PIN salah (kartu dikunci sementara). Dikirim paling sering sekali per jam. */
+export async function notifyPinAlert(env: Bindings, db: Db, unit: Unit) {
+  const lines = [
+    `🔐 <b>Percobaan masuk dengan PIN salah</b> — ${e(unit.name ?? unit.slug)}`,
+    `Ada beberapa kali percobaan masuk ke dasbor dengan PIN yang salah, sehingga akses dikunci sementara selama ${PIN_LOCK_SECONDS / 60} menit.`,
+    "",
+    "Jika itu Anda, tunggu sebentar lalu coba lagi. Jika bukan, ganti PIN di Pengaturan → Keamanan & Akun; perangkat lain otomatis keluar. Lupa PIN? Hubungi admin.",
+  ];
+  const base = dashboardBase(env);
+  if (base) lines.push("", `<a href="${base}#/settings">Buka Pengaturan</a>`);
   return notifyUnit(env, db, unit, lines.join("\n"));
 }

@@ -41,8 +41,9 @@ export const units = sqliteTable(
     proUntil: integer("pro_until"), // epoch detik; diisi admin saat menandai lunas
     trial: integer("trial", { mode: "boolean" }).notNull().default(false), // Pro dari uji coba (belum dibayar)
     active: integer("active", { mode: "boolean" }).notNull().default(true), // admin dapat menonaktifkan
-    failedAttempts: integer("failed_attempts").notNull().default(0),
-    lockedUntil: integer("locked_until"),
+    failedAttempts: integer("failed_attempts").notNull().default(0), // tidak dipakai lagi; kegagalan PIN kini dicatat di pin_failures
+    lockedUntil: integer("locked_until"), // kunci tingkat kartu (terlalu banyak kegagalan dari banyak IP); kunci per IP dihitung dari pin_failures
+    pinAlertAt: integer("pin_alert_at"), // kapan peringatan PIN salah terakhir dikirim ke Telegram (batas sekali per jam)
     batchId: text("batch_id"),
     // Notifikasi Telegram: chat_id terisi setelah merchant menekan Start di bot lewat tautan khusus.
     tgChatId: text("tg_chat_id"),
@@ -209,4 +210,16 @@ export const featureMessages = sqliteTable(
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [index("feature_messages_req_idx").on(t.requestId, t.createdAt)],
+);
+
+/** Kegagalan PIN per kartu dan IP (hash). Dasar kunci bergulir per IP dan per kartu; dihapus berkala oleh cron. */
+export const pinFailures = sqliteTable(
+  "pin_failures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [index("pin_failures_unit_idx").on(t.unitId, t.createdAt), index("pin_failures_ip_idx").on(t.unitId, t.ipHash, t.createdAt)],
 );

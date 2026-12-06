@@ -79,3 +79,9 @@ export async function verifyTgLink(env: Bindings, token: string): Promise<string
   const expected = (await (await makeHmac(pepper(env)))(`tg-link:${code}:${exp}`)).slice(0, 24);
   return timingSafeEqual(sig, expected) ? code : null;
 }
+
+/** Hash IP (garam dari IP_SALT) untuk batas laju dan catatan kegagalan PIN; IP mentah tidak disimpan. */
+export async function hashIp(ip: string, salt: string) {
+  const buf = await crypto.subtle.digest("SHA-256", enc.encode(`${salt}:${ip}`));
+  return toHex(buf);
+}

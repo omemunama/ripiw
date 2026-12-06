@@ -8,7 +8,7 @@ Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D
 3. **Merchant tanpa akun**: masuk dasbor dengan **kode + PIN** (Beranda, Masukan, Analitik, ganti tempat, logo, QR). Ganti tempat butuh PIN; riwayat tempat dan datanya disimpan.
 4. **Admin** (login Google, email di `ADMIN_EMAILS`): daftar semua kartu + statistik, buat batch, tandai lunas (6/12 bulan), buat PIN baru, reset aktivasi, nonaktifkan, analitik global.
 
-PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN); 5 kali salah mengunci kartu 30 menit. Pembayaran Pro manual (admin menandai lunas).
+PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN). Kunci bergulir dua lapis (kegagalan dicatat di `pin_failures` per kartu dan IP yang di-hash): 5 PIN salah dalam 30 menit hanya mengunci **IP itu** pada kartu tersebut, jadi orang yang tahu kode kartu tidak bisa menggembok pemilik yang mengakses dari tempat lain; 20 kegagalan dari semua IP dalam 1 jam mengunci **seluruh kartu** 30 menit (batas terhadap tebakan dari banyak IP). Saat kartu terkunci, merchant dikabari lewat Telegram (paling sering sekali per jam, `units.pin_alert_at`). PIN baru dari admin atau hasil ganti PIN membuka semua kunci; PIN yang benar menghapus catatan gagal IP itu. Catatan lebih dari sehari dihapus cron. Pembayaran Pro manual (admin menandai lunas).
 
 Sesi dasbor berlaku 30 hari (cookie bertanda tangan, tanpa tabel sesi). Tanda tangannya memuat versi PIN (potongan hash PIN + `units.pin_changed_at`), jadi **mengganti PIN atau membuat PIN baru langsung mencabut semua sesi lama**; perangkat yang mengganti PIN tetap masuk, perangkat lain harus login ulang. Menonaktifkan kartu (`active`) hanya mematikan halaman pelanggan, bukan dasbor merchant.
 

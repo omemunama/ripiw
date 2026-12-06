@@ -3,13 +3,13 @@
 import { and, count, desc, eq, getTableColumns, gt, like, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS, PLAN_LIMITS, TRIAL_MONTHS, generateCode, generatePin, planOf, type AdminCardDto, type CardDto, type Source,
+  MAX_PIN_ATTEMPTS, PIN_ALERT_GAP_SECONDS, PIN_LOCK_SECONDS, PLAN_LIMITS, TRIAL_MONTHS, UNIT_PIN_MAX_FAILS, UNIT_PIN_WINDOW_SECONDS, generateCode, generatePin, lockedUntilByFailures, planOf, type AdminCardDto, type CardDto, type Source,
 } from "@ripiw/shared";
 import { aiUsedThisMonth } from "./usage";
 import { hashPin, makeHmac, pepper, randomBytes, timingSafeEqual } from "../crypto";
 import type { Bindings, Unit } from "../env";
 
-const { units, events, dailyStats, feedback, cardPlaces } = schema;
+const { units, events, dailyStats, feedback, cardPlaces, pinFailures } = schema;
 export type PublicUnit = Unit;
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -57,26 +57,56 @@ export async function aliasTaken(db: Db, alias: string, exceptId: string): Promi
 // ---- PIN ----
 export type PinCheck = "ok" | "bad" | "locked" | "nopin";
 
-/** Cek PIN dengan penguncian: MAX_PIN_ATTEMPTS salah berturut-turut mengunci kartu PIN_LOCK_SECONDS. */
-export async function verifyPin(db: Db, env: Bindings, unit: Unit, pin: string): Promise<{ result: PinCheck; remaining?: number; lockedUntil?: number }> {
+/**
+ * Konteks request untuk pemeriksaan PIN: `ipHash` memisahkan kunci per IP, `alert` dipanggil (paling sering sekali per jam
+ * per kartu) saat kartu terkunci agar merchant diberi tahu.
+ */
+export type PinContext = { ipHash: string; alert: (unit: Unit) => void };
+
+/**
+ * Cek PIN dengan dua lapis kunci bergulir:
+ * - per IP: MAX_PIN_ATTEMPTS kegagalan dalam PIN_LOCK_SECONDS mengunci IP itu saja pada kartu ini, jadi orang iseng
+ *   tidak bisa mengunci pemilik yang mengakses dari tempat lain;
+ * - per kartu: UNIT_PIN_MAX_FAILS kegagalan dari semua IP dalam UNIT_PIN_WINDOW_SECONDS mengunci seluruh kartu
+ *   PIN_LOCK_SECONDS (batas terhadap tebakan dari banyak IP).
+ */
+export async function verifyPin(
+  db: Db, env: Bindings, unit: Unit, pin: string, ctx: PinContext,
+): Promise<{ result: PinCheck; remaining?: number; lockedUntil?: number }> {
   const now = nowSec();
   if (unit.lockedUntil && unit.lockedUntil > now) return { result: "locked", lockedUntil: unit.lockedUntil };
   if (!unit.pinHash) return { result: "nopin" };
-  const ok = timingSafeEqual(await hashPin(env, unit.slug, pin), unit.pinHash);
-  if (ok) {
-    if (unit.failedAttempts > 0 || unit.lockedUntil) {
-      await db.update(units).set({ failedAttempts: 0, lockedUntil: null }).where(eq(units.id, unit.id));
-    }
+
+  const mine = (await db.select({ at: pinFailures.createdAt }).from(pinFailures)
+    .where(and(eq(pinFailures.unitId, unit.id), eq(pinFailures.ipHash, ctx.ipHash), gt(pinFailures.createdAt, now - PIN_LOCK_SECONDS)))
+    .orderBy(desc(pinFailures.createdAt)).limit(MAX_PIN_ATTEMPTS).all()).map((r) => r.at);
+  const ipLock = lockedUntilByFailures(mine, now, MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS);
+  if (ipLock) return { result: "locked", lockedUntil: ipLock };
+
+  if (timingSafeEqual(await hashPin(env, unit.slug, pin), unit.pinHash)) {
+    if (mine.length) await db.delete(pinFailures).where(and(eq(pinFailures.unitId, unit.id), eq(pinFailures.ipHash, ctx.ipHash)));
+    if (unit.lockedUntil) await db.update(units).set({ lockedUntil: null }).where(eq(units.id, unit.id));
     return { result: "ok" };
   }
-  const failed = unit.failedAttempts + 1;
-  if (failed >= MAX_PIN_ATTEMPTS) {
-    const lockedUntil = now + PIN_LOCK_SECONDS;
-    await db.update(units).set({ failedAttempts: 0, lockedUntil }).where(eq(units.id, unit.id));
-    return { result: "locked", lockedUntil };
-  }
-  await db.update(units).set({ failedAttempts: failed }).where(eq(units.id, unit.id));
-  return { result: "bad", remaining: MAX_PIN_ATTEMPTS - failed };
+
+  await db.insert(pinFailures).values({ unitId: unit.id, ipHash: ctx.ipHash, createdAt: now });
+  const myTimes = [now, ...mine];
+  const ipLocked = lockedUntilByFailures(myTimes, now, MAX_PIN_ATTEMPTS, PIN_LOCK_SECONDS);
+  const unitTimes = (await db.select({ at: pinFailures.createdAt }).from(pinFailures)
+    .where(and(eq(pinFailures.unitId, unit.id), gt(pinFailures.createdAt, now - UNIT_PIN_WINDOW_SECONDS)))
+    .orderBy(desc(pinFailures.createdAt)).limit(UNIT_PIN_MAX_FAILS).all()).map((r) => r.at);
+  const unitLocked = lockedUntilByFailures(unitTimes, now, UNIT_PIN_MAX_FAILS, UNIT_PIN_WINDOW_SECONDS) ? now + PIN_LOCK_SECONDS : null;
+  if (unitLocked) await db.update(units).set({ lockedUntil: unitLocked }).where(eq(units.id, unit.id));
+
+  const lockedUntil = Math.max(ipLocked ?? 0, unitLocked ?? 0);
+  if (!lockedUntil) return { result: "bad", remaining: MAX_PIN_ATTEMPTS - myTimes.length };
+
+  // Kartu baru terkunci: kabari merchant, paling sering sekali per jam (diklaim atomik agar tidak ganda).
+  const claimed = await db.update(units).set({ pinAlertAt: now })
+    .where(and(eq(units.id, unit.id), or(sql`${units.pinAlertAt} is null`, sql`${units.pinAlertAt} <= ${now - PIN_ALERT_GAP_SECONDS}`)))
+    .returning({ id: units.id });
+  if (claimed.length) ctx.alert(unit);
+  return { result: "locked", lockedUntil };
 }
 
 // ---- Aktivasi & ganti tempat (riwayat dicatat, data lama tidak dihapus) ----
@@ -126,6 +156,7 @@ export async function disconnectTelegram(db: Db, unitId: string) {
 /** Ganti PIN (pemanggil sudah memverifikasi PIN lama). */
 export async function changePin(db: Db, env: Bindings, unit: Unit, newPin: string) {
   await db.update(units).set({ pinHash: await hashPin(env, unit.slug, newPin), pinChangedAt: nowSec(), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
+  await db.delete(pinFailures).where(eq(pinFailures.unitId, unit.id));
 }
 
 export async function setAlias(db: Db, unitId: string, alias: string | null) {
@@ -261,6 +292,7 @@ export async function markPaid(db: Db, unit: Unit, months: number) {
 export async function regeneratePin(db: Db, env: Bindings, unit: Unit) {
   const pin = generatePin(randomBytes);
   await db.update(units).set({ pinHash: await hashPin(env, unit.slug, pin), pinChangedAt: nowSec(), failedAttempts: 0, lockedUntil: null, updatedAt: nowSec() }).where(eq(units.id, unit.id));
+  await db.delete(pinFailures).where(eq(pinFailures.unitId, unit.id)); // PIN baru membuka kunci semua IP
   return pin;
 }
 

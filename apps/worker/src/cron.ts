@@ -1,7 +1,8 @@
 // Tugas terjadwal (Cron Trigger): laporan harian Pro, 08:00 WIB untuk hari kemarin, dan pengingat masa Pro berakhir.
 // Dijalankan tiap 10 menit selama satu jam; tiap putaran memproses sejumlah kecil kartu (batas subrequest
 // paket Free) dan melewati yang laporannya sudah ada, jadi aman diulang.
-import { createDb } from "@ripiw/db";
+import { lt } from "drizzle-orm";
+import { createDb, schema } from "@ripiw/db";
 import { generateDailyReport, pendingForCron, reportDay } from "./data/reports";
 import type { Bindings } from "./env";
 import { notifyReport } from "./notify";
@@ -23,6 +24,12 @@ export async function runScheduled(_cron: string, env: Bindings) {
     } catch (err) {
       console.error("laporan harian gagal", unit.slug, err);
     }
+  }
+  try {
+    // Catatan kegagalan PIN hanya berguna selama jendela kunci (maks 1 jam); simpan sehari lalu hapus.
+    await db.delete(schema.pinFailures).where(lt(schema.pinFailures.createdAt, Math.floor(Date.now() / 1000) - 86400));
+  } catch (err) {
+    console.error("pembersihan pin_failures gagal", err);
   }
   try {
     await sendRenewalReminders(env, db);

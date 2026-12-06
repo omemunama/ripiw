@@ -4,7 +4,8 @@ import { createDb } from "@ripiw/db";
 import { activationSchema, feedbackInputSchema, isProActive, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
 import type { AppEnv, Bindings, Unit } from "./env";
 import { api } from "./api";
-import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionVersion, signCardSession } from "./crypto";
+import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionVersion, hashIp, signCardSession } from "./crypto";
+import { pinContext } from "./pin";
 import { resolvePlace } from "./maps";
 import {
   applyPlace, countRecentFeedbackByIp, getUnitBySlug, insertFeedback, recordEvent, verifyPin,
@@ -101,7 +102,7 @@ app.post("/:slug/activate", async (c) => {
     if (!wa) return page({ waNumber: "Nomor WhatsApp tidak valid (contoh: 0812…)" });
   }
 
-  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin, await pinContext(c));
   if (check.result === "locked") return page({ form: "Terlalu banyak percobaan. Coba lagi beberapa menit lagi." }, 429);
   if (check.result === "nopin") return page({ form: "Kartu ini belum punya PIN. Hubungi ripiw.id." }, 401);
   if (check.result === "bad") return page({ pin: `PIN salah. Sisa percobaan: ${check.remaining}.` }, 401);
@@ -146,11 +147,6 @@ app.get("/:slug/feedback", async (c) => {
   if (!unit) return notFound(c);
   return c.html(<FeedbackForm unit={unit} src={parseSource(c.req.query("src"))} />);
 });
-
-async function hashIp(ip: string, salt: string) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}:${ip}`));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 app.post("/:slug/feedback", async (c) => {
   const db = createDb(c.env.DB);

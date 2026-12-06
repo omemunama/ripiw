@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, contactMessage, whatsappUrl, FEEDBACK_OUTCOMES, reportBatchSize, nextRenewalReminder, RENEWAL_REMINDER_DAYS, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
+import { slugSchema, resolveGoogleReviewUrl, normalizeWa, nfcUrl, isProActive, planOf, PLAN_LIMITS, shouldNotifyFeedback, contactMessage, whatsappUrl, FEEDBACK_OUTCOMES, reportBatchSize, nextRenewalReminder, RENEWAL_REMINDER_DAYS, lockedUntilByFailures, REPORT_MAX_FEEDBACK, REPORT_MIN_FEEDBACK, ROLLUP_EVERY } from "./index";
 
 describe("slug", () => {
   it("menerima slug valid", () => expect(slugSchema.safeParse("kopi-senja").success).toBe(true));
@@ -221,4 +221,23 @@ describe("nextRenewalReminder", () => {
     expect(nextRenewalReminder({ plan: "pro", proUntil: null }, 0, now)).toBeNull();
   });
   it("tahapnya sesuai konstanta", () => expect(RENEWAL_REMINDER_DAYS).toEqual([7, 3, 1, 0]));
+});
+
+describe("lockedUntilByFailures", () => {
+  const now = 10_000;
+  it("belum terkunci di bawah batas", () => expect(lockedUntilByFailures([now - 10, now - 20, now - 30, now - 40], now, 5, 1800)).toBeNull());
+  it("terkunci pada kegagalan ke-5 sampai yang ke-5 terbaru keluar dari jendela", () => {
+    const t = [now, now - 10, now - 20, now - 30, now - 40];
+    expect(lockedUntilByFailures(t, now, 5, 1800)).toBe(now - 40 + 1800);
+  });
+  it("kegagalan di luar jendela tidak dihitung", () => {
+    expect(lockedUntilByFailures([now - 5, now - 10, now - 20, now - 30, now - 1801], now, 5, 1800)).toBeNull();
+  });
+  it("urutan masukan tidak berpengaruh", () => {
+    expect(lockedUntilByFailures([now - 40, now, now - 20, now - 10, now - 30], now, 5, 1800)).toBe(now - 40 + 1800);
+  });
+  it("setelah jendela lewat, kunci terbuka", () => {
+    const t = [100, 90, 80, 70, 60];
+    expect(lockedUntilByFailures(t, 100 + 1800, 5, 1800)).toBeNull();
+  });
 });

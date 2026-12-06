@@ -14,6 +14,7 @@ import { resolvePlace } from "./maps";
 import { analytics, feedbackStats, getFeedbackDetail, listFeedback, listFeedbackPage, updateFeedback } from "./data/inbox";
 import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
 import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
+import { pinContext } from "./pin";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
 import { listReports } from "./data/reports";
 import {
@@ -165,7 +166,7 @@ card.post("/login", async (c) => {
   const db = dbOf(c);
   const unit = await getUnitByLogin(db, parsed.data.login);
   if (!unit) return c.json({ errors: { form: "Kode/nama login atau PIN salah" } }, 401);
-  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin, await pinContext(c));
   if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
   if (check.result === "nopin") return c.json({ errors: { form: "Kartu ini belum punya PIN. Hubungi admin." } }, 403);
   if (check.result === "bad") return c.json({ errors: { form: `Kode/nama login atau PIN salah. Sisa percobaan: ${check.remaining}.` } }, 401);
@@ -209,7 +210,7 @@ card.post("/pin", async (c) => {
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
   const db = dbOf(c);
   const unit = c.get("card");
-  const check = await verifyPin(db, c.env, unit, parsed.data.currentPin);
+  const check = await verifyPin(db, c.env, unit, parsed.data.currentPin, await pinContext(c));
   if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
   if (check.result !== "ok") return c.json({ errors: { currentPin: check.result === "bad" ? `PIN salah. Sisa percobaan: ${check.remaining}.` : "PIN belum tersedia" } }, 401);
   await changePin(db, c.env, unit, parsed.data.newPin);
@@ -283,7 +284,7 @@ card.post("/place", async (c) => {
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
   const db = dbOf(c);
   const unit = c.get("card");
-  const check = await verifyPin(db, c.env, unit, parsed.data.pin);
+  const check = await verifyPin(db, c.env, unit, parsed.data.pin, await pinContext(c));
   if (check.result === "locked") return c.json({ errors: { form: lockMsg(check.lockedUntil!) } }, 429);
   if (check.result !== "ok") return c.json({ errors: { pin: check.result === "bad" ? `PIN salah. Sisa percobaan: ${check.remaining}.` : "PIN belum tersedia" } }, 401);
   const place = await resolvePlace(parsed.data.mapsUrl);

@@ -71,6 +71,22 @@ export const CODE_LENGTH = 6;
 export const PIN_LENGTH = 6;
 export const MAX_PIN_ATTEMPTS = 5;
 export const PIN_LOCK_SECONDS = 30 * 60;
+/** Batas per kartu dari semua IP: kegagalan PIN dalam jendela ini mengunci seluruh kartu PIN_LOCK_SECONDS. */
+export const UNIT_PIN_MAX_FAILS = 20;
+export const UNIT_PIN_WINDOW_SECONDS = 60 * 60;
+/** Peringatan Telegram soal PIN salah paling sering sekali per jam per kartu. */
+export const PIN_ALERT_GAP_SECONDS = 60 * 60;
+
+/**
+ * Kunci bergulir berdasarkan waktu kegagalan (epoch detik): terkunci bila ada >= `max` kegagalan dalam `windowSec` terakhir,
+ * sampai kegagalan ke-`max` yang terbaru keluar dari jendela. Mengembalikan waktu buka kunci, atau null bila tidak terkunci.
+ */
+export function lockedUntilByFailures(times: number[], now: number, max: number, windowSec: number): number | null {
+  const recent = times.filter((t) => t > now - windowSec).sort((a, b) => b - a);
+  if (recent.length < max) return null;
+  const until = recent[max - 1]! + windowSec;
+  return until > now ? until : null;
+}
 
 /** Ambil karakter acak tanpa bias (rejection sampling). `rand(n)` harus mengembalikan n byte acak kriptografis. */
 function pick(rand: (n: number) => Uint8Array, count: number, alphabet: string): string {
