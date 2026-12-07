@@ -26,7 +26,7 @@ export const FeedbackForm = ({
       <input id="customerWa" name="customerWa" inputmode="tel" value={values.customerWa ?? ""} />
       {errors.customerWa && <div class="err">{errors.customerWa}</div>}
       <p class="priv">
-        Nama, nomor WhatsApp, dan pesan Anda hanya dikirim ke pengelola toko ini dan tidak dijual atau dibagikan untuk iklan.
+        Nama, nomor WhatsApp, dan pesan Anda hanya dikirim ke pengelola toko ini.
         {privacyUrl && <> <a href={privacyUrl} target="_blank" rel="noopener">Kebijakan privasi</a></>}
       </p>
       <label class="chk">
