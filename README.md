@@ -79,5 +79,6 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 ## Aturan penting
 - Akses merchant hanya lewat sesi kartu (cookie bertanda tangan); data admin hanya lewat `requireAdmin`.
 - `DEV_LOGIN` tidak boleh diset di produksi.
+- Semua respons Worker (halaman pelanggan, API, aset dasbor) diberi header keamanan lewat `src/security.ts`: `nosniff`, referrer policy, larangan iframe (`X-Frame-Options` dan CSP `frame-ancestors`), `Permissions-Policy`, dan HSTS di HTTPS. Belum ada CSP penuh karena halaman pelanggan memakai gaya dan skrip inline.
 - D1 membatasi 100 parameter per query (batch insert 8 baris per statement).
 - Migrasi `0001` dibuat tangan (dengan cadangan tabel anak) karena `DROP TABLE units` men-cascade; jangan generate ulang tanpa memeriksanya.

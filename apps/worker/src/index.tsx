@@ -6,6 +6,7 @@ import type { AppEnv, Bindings, Unit } from "./env";
 import { api } from "./api";
 import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionVersion, hashIp, signCardSession } from "./crypto";
 import { pinContext } from "./pin";
+import { withSecurityHeaders } from "./security";
 import { resolvePlace } from "./maps";
 import {
   applyPlace, countRecentFeedbackByIp, getUnitBySlug, insertFeedback, recordEvent, verifyPin,
@@ -190,7 +191,8 @@ app.post("/:slug/feedback", async (c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  fetch: async (req: Request, env: Bindings, ctx: ExecutionContext) =>
+    withSecurityHeaders(await app.fetch(req, env, ctx), new URL(req.url).protocol === "https:"),
   scheduled: (event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
     ctx.waitUntil(runScheduled(event.cron, env));
   },
