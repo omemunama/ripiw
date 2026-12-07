@@ -80,5 +80,6 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 - Akses merchant hanya lewat sesi kartu (cookie bertanda tangan); data admin hanya lewat `requireAdmin`.
 - `DEV_LOGIN` tidak boleh diset di produksi.
 - Semua respons Worker (halaman pelanggan, API, aset dasbor) diberi header keamanan lewat `src/security.ts`: `nosniff`, referrer policy, larangan iframe (`X-Frame-Options` dan CSP `frame-ancestors`), `Permissions-Policy`, dan HSTS di HTTPS. Belum ada CSP penuh karena halaman pelanggan memakai gaya dan skrip inline.
+- Form pelanggan memuat kalimat privasi singkat di bawah kolom nama dan WhatsApp. Tautan "Kebijakan privasi" muncul bila variabel `PRIVACY_URL` (https) diisi di `wrangler.jsonc` (`vars`), mis. `https://ripiw.id/privasi` setelah halamannya ada. Isi kebijakan sebaiknya menyebut: data dikirim ke pengelola toko (termasuk lewat Telegram mereka), pesan pada toko Pro diringkas AI (Cloudflare Workers AI), dan lama penyimpanan.
 - D1 membatasi 100 parameter per query (batch insert 8 baris per statement).
 - Migrasi `0001` dibuat tangan (dengan cadangan tabel anak) karena `DROP TABLE units` men-cascade; jangan generate ulang tanpa memeriksanya.

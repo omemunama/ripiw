@@ -28,6 +28,7 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:12px;background:#fff}
 textarea{min-height:120px;resize:vertical}
 button,.btn{display:block;width:100%;text-align:center;font:inherit;font-weight:600;padding:13px;border:0;border-radius:14px;background:#2563eb;color:#fff;margin-top:16px;text-decoration:none;cursor:pointer}
+p.priv{font-size:12px;line-height:1.5;color:#6b7280;margin:10px 0 0}p.priv a{color:inherit;text-decoration:underline}
 label.chk{display:flex;gap:10px;align-items:flex-start;font-weight:500;font-size:13px;color:#4b5563;margin-top:14px}
 label.chk input{width:auto;margin-top:2px;flex:none}
 .mut-s{color:#6b7280;font-size:12px;line-height:1.5;margin:6px 0 0}

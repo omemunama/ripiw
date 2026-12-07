@@ -47,6 +47,9 @@ app.get("/brand/:file", async (c) => {
   return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
 });
 
+/** Tautan kebijakan privasi hanya dipakai bila berupa https. */
+const privacyUrl = (env: Bindings) => (env.PRIVACY_URL && /^https:\/\//.test(env.PRIVACY_URL) ? env.PRIVACY_URL : undefined);
+
 const notFound = (c: Context<AppEnv>) => c.html(<NotFoundPage />, 404);
 
 // Validasi kode/slug sekali untuk semua rute /:slug dan /:slug/*
@@ -146,7 +149,7 @@ app.get("/:slug/logo", async (c) => {
 app.get("/:slug/feedback", async (c) => {
   const unit = await liveUnit(c);
   if (!unit) return notFound(c);
-  return c.html(<FeedbackForm unit={unit} src={parseSource(c.req.query("src"))} />);
+  return c.html(<FeedbackForm unit={unit} src={parseSource(c.req.query("src"))} privacyUrl={privacyUrl(c.env)} />);
 });
 
 app.post("/:slug/feedback", async (c) => {
@@ -167,7 +170,7 @@ app.post("/:slug/feedback", async (c) => {
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const i of parsed.error.issues) errors[String(i.path[0] ?? "form")] ??= i.message;
-    return c.html(<FeedbackForm unit={unit} src={src} errors={errors} values={{ ...raw, contactConsent: raw.contactConsent }} />, 400);
+    return c.html(<FeedbackForm unit={unit} src={src} errors={errors} values={{ ...raw, contactConsent: raw.contactConsent }} privacyUrl={privacyUrl(c.env)} />, 400);
   }
 
   // Rate limit: maks 5 kiriman per IP per 10 menit
@@ -175,7 +178,7 @@ app.post("/:slug/feedback", async (c) => {
   const ipHash = await hashIp(ip, c.env.IP_SALT ?? "dev-salt");
   if ((await countRecentFeedbackByIp(db, ipHash, 600)) >= 5) {
     return c.html(
-      <FeedbackForm unit={unit} src={src} values={raw} errors={{ form: "Terlalu banyak kiriman. Coba lagi beberapa menit lagi." }} />,
+      <FeedbackForm unit={unit} src={src} values={raw} errors={{ form: "Terlalu banyak kiriman. Coba lagi beberapa menit lagi." }} privacyUrl={privacyUrl(c.env)} />,
       429,
     );
   }

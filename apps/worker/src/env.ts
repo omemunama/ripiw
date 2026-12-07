@@ -10,6 +10,8 @@ export type Bindings = {
   APP_BASE_PATH?: string;
   /** URL dasbor untuk tautan di halaman publik, mis. "/app/" atau "https://app.ripiw.id/". */
   DASHBOARD_URL?: string;
+  /** Alamat halaman kebijakan privasi (https), ditautkan dari form pelanggan. Tanpa ini hanya kalimat singkatnya yang tampil. */
+  PRIVACY_URL?: string;
   IP_SALT?: string;
   /** Rahasia untuk hash PIN dan tanda tangan sesi kartu. WAJIB di produksi. */
   PIN_PEPPER?: string;

@@ -6,7 +6,8 @@ type Values = { category?: string; message?: string; customerName?: string; cust
 
 export const FeedbackForm = ({
   unit, src, errors = {}, values = {},
-}: { unit: Unit; src: string; errors?: Record<string, string>; values?: Values }) => (
+  privacyUrl,
+}: { unit: Unit; src: string; errors?: Record<string, string>; values?: Values; privacyUrl?: string }) => (
   <Layout title={`Masukan — ${unit.name ?? ""}`}>
     <h1>Ada kendala atau masukan?</h1>
     <p class="sub">Pesan ini dikirim langsung ke pengelola {unit.name ?? "toko ini"}.</p>
@@ -24,6 +25,10 @@ export const FeedbackForm = ({
       <label for="customerWa">Nomor WhatsApp (opsional)</label>
       <input id="customerWa" name="customerWa" inputmode="tel" value={values.customerWa ?? ""} />
       {errors.customerWa && <div class="err">{errors.customerWa}</div>}
+      <p class="priv">
+        Nama, nomor WhatsApp, dan pesan Anda hanya dikirim ke pengelola toko ini dan tidak dijual atau dibagikan untuk iklan.
+        {privacyUrl && <> <a href={privacyUrl} target="_blank" rel="noopener">Kebijakan privasi</a></>}
+      </p>
       <label class="chk">
         <input type="checkbox" name="contactConsent" checked={!!values.contactConsent} />
         <span>Saya mengizinkan toko menghubungi saya lewat WhatsApp terkait masukan ini</span>
