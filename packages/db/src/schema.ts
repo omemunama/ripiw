@@ -18,7 +18,7 @@ export const sessions = sqliteTable("sessions", {
 });
 
 /**
- * 1 baris = 1 kartu QR+NFC yang dicetak lebih dulu. `slug` adalah kode acak di URL (ripiw.id/{slug}).
+ * 1 baris = 1 kartu QR+NFC yang dicetak lebih dulu. `slug` adalah kode acak di URL (r.ripiw.id/{slug}).
  * Status "unclaimed" = belum diaktivasi (scan menampilkan halaman aktivasi).
  * Merchant tidak punya akun: akses lewat kode + PIN (pin_hash = HMAC(PIN) dengan pepper server).
  */

@@ -31,7 +31,7 @@ export function Login({ onCard, notAdmin }: { onCard: (c: CardDto) => void; notA
         {error && <p className="err">{error}</p>}
         <button type="submit" disabled={busy} style={{ width: "100%", marginTop: 16 }}>{busy ? "Masuk…" : "Masuk"}</button>
       </form>
-      <p className="mut" style={{ fontSize: 12, margin: 0 }}>Kode ada di kartu Anda (alamat setelah ripiw.id/); setelah masuk Anda bisa membuat nama login sendiri. PIN diberikan oleh ripiw.id.</p>
+      <p className="mut" style={{ fontSize: 12, margin: 0 }}>Kode ada di kartu Anda (alamat setelah r.ripiw.id/); setelah masuk Anda bisa membuat nama login sendiri. PIN diberikan oleh ripiw.id.</p>
       <a className="mut" style={{ fontSize: 12 }} href="/api/auth/google">Masuk sebagai admin</a>
     </div>
   );

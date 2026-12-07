@@ -3,7 +3,7 @@
 Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D1 + R2).
 
 ## Konsep: kartu dicetak lebih dulu, diaktifkan belakangan
-1. **Admin** membuat batch kartu: tiap kartu punya **kode acak** (URL `ripiw.id/k7x9q2`) dan **PIN** pasangannya. QR dan NFC dicetak dengan URL itu. PIN hanya tampil sekali (CSV).
+1. **Admin** membuat batch kartu: tiap kartu punya **kode acak** (URL `r.ripiw.id/k7x9q2`) dan **PIN** pasangannya. QR dan NFC dicetak dengan URL itu. PIN hanya tampil sekali (CSV).
 2. **Scan pertama** → halaman aktivasi. Merchant menempel **tautan Google Maps** tempatnya + PIN. Place ID diambil otomatis dari tautan (tautan pendek `maps.app.goo.gl` diikuti server dengan allowlist host; Place ID diturunkan dari ID fitur Maps bila perlu). URL yang sama lalu menjadi halaman ulasan.
 3. **Merchant tanpa akun**: masuk dasbor dengan **kode + PIN** (Beranda, Masukan, Analitik, ganti tempat, logo, QR). Ganti tempat butuh PIN; riwayat tempat dan datanya disimpan.
 4. **Admin** (login Google, email di `ADMIN_EMAILS`): daftar semua kartu + statistik, buat batch, tandai lunas (6/12 bulan), buat PIN baru, reset aktivasi, nonaktifkan, analitik global.
@@ -71,10 +71,12 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 **Telegram diputus hanya bila chat tak terjangkau** (status 403, atau 400 dengan "chat not found"/"user is deactivated"); kesalahan 400 lain, mis. pesan terlalu panjang atau format salah, hanya dicatat di log dan koneksi merchant dipertahankan.
 **`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
 
-### Saat nanti punya domain
-1. Pasang custom domain `ripiw.id` (+ `app.ripiw.id`); set `GOOGLE_REDIRECT_URI` dan `DASHBOARD_URL` (mis. `https://app.ripiw.id/`); tambahkan redirect URI di Google Cloud Console.
-2. Build PWA dengan `VITE_PUBLIC_ORIGIN=https://ripiw.id` (URL pada QR/CSV memakai domain publik).
-3. **Baru cetak batch pertama.** URL pada kartu yang dicetak sebelum domain final tidak bisa dipindahkan.
+### Domain (terpasang)
+- `r.ripiw.id` (halaman scan pelanggan, alamat pada QR/NFC) dan `app.ripiw.id` (dasbor + callback Google) dipasang ke Worker lewat `routes` (`custom_domain`) di `wrangler.jsonc`. `ripiw.id` untuk landing page terpisah. Alamat `workers.dev` dimatikan (otomatis, karena `workers_dev` tidak diset).
+- `pnpm run deploy` membangun dasbor dengan `VITE_PUBLIC_ORIGIN=https://r.ripiw.id` (skrip `build:prod`; URL pada QR/CSV memakai host pelanggan). `build:app` (basis `/app/`) hanya untuk workers.dev dan sudah tidak dipakai.
+- Setelah ganti domain: daftarkan ulang webhook Telegram dari dasbor admin, dan pastikan redirect URI di Google Cloud Console sama dengan `GOOGLE_REDIRECT_URI`.
+- Isi `PRIVACY_URL` di `vars` setelah halaman kebijakan privasi di landing ada.
+- **Cetak batch pertama hanya setelah semuanya diuji.** URL pada kartu yang dicetak tidak bisa dipindahkan.
 
 ## Aturan penting
 - Akses merchant hanya lewat sesi kartu (cookie bertanda tangan); data admin hanya lewat `requireAdmin`.

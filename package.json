@@ -8,7 +8,7 @@
     "dev:worker": "pnpm --filter @ripiw/worker dev",
     "dev:merchant": "pnpm --filter @ripiw/merchant dev",
     "build": "pnpm -r build",
-    "deploy": "pnpm --filter @ripiw/merchant build:app && pnpm --filter @ripiw/worker deploy",
+    "deploy": "pnpm --filter @ripiw/merchant build:prod && pnpm --filter @ripiw/worker deploy",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @ripiw/db generate",

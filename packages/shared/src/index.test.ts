@@ -6,7 +6,7 @@ describe("slug", () => {
   it("menolak slug terlarang", () => expect(slugSchema.safeParse("dashboard").success).toBe(false));
   it("menolak slug >32 karakter", () => expect(slugSchema.safeParse("a".repeat(33)).success).toBe(false));
   it("URL NFC terpanjang tetap <=60 karakter", () =>
-    expect(nfcUrl("https://ripiw.id", "a".repeat(32)).length).toBeLessThanOrEqual(60));
+    expect(nfcUrl("https://r.ripiw.id", "a".repeat(32)).length).toBeLessThanOrEqual(60));
 });
 
 describe("resolveGoogleReviewUrl", () => {

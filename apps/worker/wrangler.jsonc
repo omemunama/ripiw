@@ -32,11 +32,18 @@
   // terproses (lihat src/cron.ts). Harus sama dengan CRON_DAILY.
   "triggers": { "crons": ["*/10 1 * * *"] },
 
+  // Domain kustom (zona ripiw.id ada di akun Cloudflare ini): r. = halaman scan pelanggan (tercetak di kartu),
+  // app. = dasbor merchant dan admin. ripiw.id sendiri untuk landing page (proyek terpisah).
+  "routes": [
+    { "pattern": "r.ripiw.id", "custom_domain": true },
+    { "pattern": "app.ripiw.id", "custom_domain": true }
+  ],
+
   "vars": {
     "APP_HOST": "app.ripiw.id",
     "APP_BASE_PATH": "/app/",
-    // Tanpa domain: alamat workers.dev. Setelah punya domain: https://app.ripiw.id/api/auth/google/callback
-    "GOOGLE_REDIRECT_URI": "https://ripiw.kodepagi.workers.dev/api/auth/google/callback"
+    "DASHBOARD_URL": "https://app.ripiw.id/",
+    "GOOGLE_REDIRECT_URI": "https://app.ripiw.id/api/auth/google/callback"
   }
   // Rahasia (jangan dicommit): IP_SALT, PIN_PEPPER, ADMIN_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
   // TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET via `wrangler secret put`; lokal lewat .dev.vars

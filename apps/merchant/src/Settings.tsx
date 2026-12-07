@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PIN_LENGTH, PLAN_LIMITS, PRO_PRICE_IDR, type CardDto, type NotifyPrefs } from "@ripiw/shared";
 import { ApiError, api, type CardFull } from "./api";
-import { fmtDate, pageUrl, processLogo } from "./lib";
+import { fmtDate, pageUrl, processLogo, PUBLIC_ORIGIN } from "./lib";
 import { CardPanel } from "./CardPanel";
 import { Icon, RequestPromo } from "./ui";
 
@@ -123,7 +123,7 @@ function Logo({ card, onChange }: { card: CardFull; onChange: () => Promise<void
       <span style={{ fontWeight: 600 }}>Logo toko</span>
       <span className="hint" style={{ margin: 0 }}>PNG, JPG, atau WebP, maks 2 MB. Otomatis dipotong persegi 256×256.</span>
       <div className="row" style={{ paddingTop: 4 }}>
-        {card.hasLogo ? <img className="thumb" src={`/${card.code}/logo?v=${card.logoVersion}`} alt="" /> : <div className="thumb">{(card.name ?? "?").slice(0, 1).toUpperCase()}</div>}
+        {card.hasLogo ? <img className="thumb" src={`${PUBLIC_ORIGIN}/${card.code}/logo?v=${card.logoVersion}`} alt="" /> : <div className="thumb">{(card.name ?? "?").slice(0, 1).toUpperCase()}</div>}
         <label className="btn" style={{ margin: 0, cursor: "pointer", fontSize: 14 }}>
           {card.hasLogo ? "Ganti logo" : "Unggah logo"}
           <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy}

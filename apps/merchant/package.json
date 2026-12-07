@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "build:app": "tsc -p . && VITE_BASE=/app/ vite build",
+    "build:prod": "tsc -p . && VITE_PUBLIC_ORIGIN=https://r.ripiw.id vite build",
     "typecheck": "tsc -p .",
     "preview": "vite preview"
   },

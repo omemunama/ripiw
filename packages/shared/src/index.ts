@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Slug maks 32 karakter agar URL NFC (`https://ripiw.id/{slug}?src=nfc`) muat di NTAG213. */
+/** Slug maks 32 karakter agar URL NFC (`https://r.ripiw.id/{slug}?src=nfc`) muat di NTAG213. */
 export const SLUG_REGEX = /^[a-z0-9-]+$/;
 export const SLUG_MAX_LENGTH = 32;
 
