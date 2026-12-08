@@ -7,6 +7,8 @@ export function Login({ onCard, notAdmin }: { onCard: (c: CardDto) => void; notA
   const [pin, setPin] = useState("");
   const [error, setError] = useState(notAdmin ? "Akun Google ini bukan admin." : "");
   const [busy, setBusy] = useState(false);
+  // Pintu admin tidak ditawarkan ke publik: muncul hanya bila dibuka lewat alamat /#/admin (atau setelah akun non-admin ditolak).
+  const showAdmin = notAdmin || location.hash.startsWith("#/admin");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,7 +22,6 @@ export function Login({ onCard, notAdmin }: { onCard: (c: CardDto) => void; notA
 
   return (
     <div className="login">
-      <div className="thumb">r</div>
       <h1 style={{ margin: 0 }}><img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" style={{ height: 40, width: "auto", display: "block" }} /></h1>
       <p className="mut" style={{ maxWidth: 300, margin: 0 }}>Masuk untuk melihat masukan dan analitik kartu ulasan Anda.</p>
       <form onSubmit={submit} style={{ width: "100%", maxWidth: 320, textAlign: "left" }}>
@@ -32,7 +33,7 @@ export function Login({ onCard, notAdmin }: { onCard: (c: CardDto) => void; notA
         <button type="submit" disabled={busy} style={{ width: "100%", marginTop: 16 }}>{busy ? "Masuk…" : "Masuk"}</button>
       </form>
       <p className="mut" style={{ fontSize: 12, margin: 0 }}>Kode ada di kartu Anda (alamat setelah r.ripiw.id/); setelah masuk Anda bisa membuat nama login sendiri. PIN diberikan oleh ripiw.id.</p>
-      <a className="mut" style={{ fontSize: 12 }} href="/api/auth/google">Masuk sebagai admin</a>
+      {showAdmin && <a className="mut" style={{ fontSize: 12 }} href="/api/auth/google">Masuk sebagai admin</a>}
     </div>
   );
 }
