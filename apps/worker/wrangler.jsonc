@@ -43,7 +43,8 @@
     "APP_HOST": "app.ripiw.id",
     "APP_BASE_PATH": "/app/",
     "DASHBOARD_URL": "https://app.ripiw.id/",
-    "GOOGLE_REDIRECT_URI": "https://app.ripiw.id/api/auth/google/callback"
+    "GOOGLE_REDIRECT_URI": "https://app.ripiw.id/api/auth/google/callback",
+    "PRIVACY_URL": "https://ripiw.id/privasi"
   }
   // Rahasia (jangan dicommit): IP_SALT, PIN_PEPPER, ADMIN_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
   // TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET via `wrangler secret put`; lokal lewat .dev.vars
