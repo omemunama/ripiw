@@ -6,7 +6,7 @@ export type Me = { id: string; email: string; name: string | null; isAdmin: bool
 export type PlaceHistory = { placeName: string | null; startedAt: number; endedAt: number | null };
 export type CardFull = CardDto & { places: PlaceHistory[]; telegramAvailable: boolean };
 export type HomeData = { analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
-export type AdminHomeData = { summary: { total: number; unclaimed: number; active: number; pro: number }; analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
+export type AdminHomeData = { summary: { total: number; unclaimed: number; active: number; plus: number }; analytics: AnalyticsDto; stats: InsightStatsDto; recent: FeedbackDto[] };
 export type TelegramStatus = { configured: boolean; aiBound: boolean; bot?: string; webhook?: { url: string; lastError: string | null } };
 export type Period = "current" | "all";
 /** Filter dan halaman daftar masukan; disaring di server. */
@@ -66,12 +66,12 @@ export const api = {
     req<AnalyticsDto>("GET", `/card/analytics${qs({ range, period })}`),
 
   // --- admin (sesi Google + ADMIN_EMAILS) ---
-  adminSummary: () => req<{ total: number; unclaimed: number; active: number; pro: number }>("GET", "/admin/summary"),
+  adminSummary: () => req<{ total: number; unclaimed: number; active: number; plus: number }>("GET", "/admin/summary"),
   adminCards: (q: { status?: string; q?: string; batch?: string; offset?: number }) =>
     req<{ total: number; items: AdminCardDto[] }>("GET", `/admin/cards${qs({ status: q.status, q: q.q, batch: q.batch, offset: q.offset ? String(q.offset) : undefined })}`),
   adminCard: (code: string) => req<{ card: AdminCardDto; places: { placeName: string | null; startedAt: number; endedAt: number | null }[] }>("GET", `/admin/cards/${code}`),
   adminBatch: (count: number) => req<Batch>("POST", "/admin/batches", { count }),
-  adminPaid: (code: string, months: number) => req<{ proUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
+  adminPaid: (code: string, months: number) => req<{ plusUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
   adminNewPin: (code: string) => req<{ pin: string }>("POST", `/admin/cards/${code}/pin`),
   adminReset: (code: string) => req<{ ok: true }>("POST", `/admin/cards/${code}/reset`),
   adminSetAlias: (code: string, alias: string) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { alias }),

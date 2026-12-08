@@ -21,7 +21,7 @@ const addMonths = (sec: number, months: number) => {
 
 export const toCardDto = (u: Unit, aiUsed = 0): CardDto => ({
   code: u.slug, alias: u.alias, status: u.status, name: u.name, placeId: u.placeId, merchantName: u.merchantName,
-  waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, proUntil: u.proUntil,
+  waNumber: u.waNumber, hasLogo: !!u.logoKey, logoVersion: u.updatedAt, plan: u.plan, plusUntil: u.plusUntil,
   trial: u.trial, effectivePlan: planOf(u), ai: { used: aiUsed, limit: PLAN_LIMITS[planOf(u)].aiPerMonth },
   active: u.active, activatedAt: u.activatedAt, tgConnected: !!u.tgChatId,
   notify: { severe: u.notifySevere, all: u.notifyAll, daily: u.notifyDaily },
@@ -125,8 +125,8 @@ export async function applyPlace(
     db.update(units).set({
       status: "active", name, placeId: place.placeId, googleReviewUrl: place.reviewUrl,
       activatedAt: unit.activatedAt ?? now, updatedAt: now,
-      // Aktivasi pertama: Pro gratis selama masa uji coba (tidak diberikan lagi saat ganti tempat).
-      ...(unit.activatedAt ? {} : { plan: "pro" as const, trial: true, proUntil: addMonths(now, TRIAL_MONTHS), renewalStage: 0 }),
+      // Aktivasi pertama: Plus gratis selama masa uji coba (tidak diberikan lagi saat ganti tempat).
+      ...(unit.activatedAt ? {} : { plan: "plus" as const, trial: true, plusUntil: addMonths(now, TRIAL_MONTHS), renewalStage: 0 }),
       ...(extra.merchantName ? { merchantName: extra.merchantName } : {}),
       ...(extra.waNumber ? { waNumber: extra.waNumber } : {}),
     }).where(eq(units.id, unit.id)),
@@ -270,23 +270,23 @@ export async function adminSummary(db: Db) {
     .from(units)
     .groupBy(units.status, units.plan)
     .all();
-  const sum = { total: 0, unclaimed: 0, active: 0, pro: 0 };
+  const sum = { total: 0, unclaimed: 0, active: 0, plus: 0 };
   for (const r of rows) {
     sum.total += r.n;
     if (r.status === "unclaimed") sum.unclaimed += r.n; else sum.active += r.n;
-    if (r.plan === "pro") sum.pro += r.n;
+    if (r.plan === "plus") sum.plus += r.n;
   }
   return sum;
 }
 
-/** Tandai lunas: Pro selama `months` bulan, dihitung dari sekarang (atau dari sisa masa aktif bila perpanjangan). */
+/** Tandai lunas: Plus selama `months` bulan, dihitung dari sekarang (atau dari sisa masa aktif bila perpanjangan). */
 export async function markPaid(db: Db, unit: Unit, months: number) {
   const now = nowSec();
-  const base = unit.plan === "pro" && (unit.proUntil ?? 0) > now ? unit.proUntil! : now;
-  const proUntil = addMonths(base, months);
-  // renewalStage 0: pengingat masa Pro dimulai lagi untuk periode yang baru.
-  await db.update(units).set({ plan: "pro", proUntil, trial: false, renewalStage: 0, updatedAt: now }).where(eq(units.id, unit.id));
-  return proUntil;
+  const base = unit.plan === "plus" && (unit.plusUntil ?? 0) > now ? unit.plusUntil! : now;
+  const plusUntil = addMonths(base, months);
+  // renewalStage 0: pengingat masa Plus dimulai lagi untuk periode yang baru.
+  await db.update(units).set({ plan: "plus", plusUntil, trial: false, renewalStage: 0, updatedAt: now }).where(eq(units.id, unit.id));
+  return plusUntil;
 }
 
 export async function regeneratePin(db: Db, env: Bindings, unit: Unit) {
@@ -357,7 +357,7 @@ export async function insertFeedback(
   v: {
     unitId: string; category?: string; message: string; customerName?: string; customerWa?: string; ipHash: string;
     src: Source; contactConsent: boolean;
-    /** 0 = masuk saat paket Free: tidak ikut laporan harian (hanya masukan masa Pro yang dihitung). */
+    /** 0 = masuk saat paket Basic: tidak ikut laporan harian (hanya masukan masa Plus yang dihitung). */
     reportId?: number | null;
   },
 ) {

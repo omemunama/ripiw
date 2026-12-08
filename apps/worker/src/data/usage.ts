@@ -29,12 +29,12 @@ export async function aiUsedThisMonth(db: Db, unitId: string): Promise<number> {
   return Math.max(0, r?.n ?? 0);
 }
 
-export const aiLimitFor = (unit: Pick<Unit, "plan" | "proUntil">) => PLAN_LIMITS[planOf(unit)].aiPerMonth;
+export const aiLimitFor = (unit: Pick<Unit, "plan" | "plusUntil">) => PLAN_LIMITS[planOf(unit)].aiPerMonth;
 
 /** Masih boleh menganalisis satu masukan lagi bulan ini? */
 export async function aiAllowed(db: Db, unit: Unit): Promise<boolean> {
   const limit = aiLimitFor(unit);
-  if (limit <= 0) return false; // paket tanpa AI (Free): lewati tanpa menyentuh DB
+  if (limit <= 0) return false; // paket tanpa AI (Basic): lewati tanpa menyentuh DB
   return (await aiUsedThisMonth(db, unit.id)) < limit;
 }
 
@@ -42,7 +42,7 @@ export type AiUsageSummary = AiUsageDto;
 
 export async function adminAiUsage(db: Db, month = wibMonth()): Promise<AiUsageSummary> {
   const rows = await db.select({
-    code: units.slug, name: units.name, plan: units.plan, proUntil: units.proUntil, kind: aiUsage.kind,
+    code: units.slug, name: units.name, plan: units.plan, plusUntil: units.plusUntil, kind: aiUsage.kind,
     calls: aiUsage.calls, fails: aiUsage.fails, tin: aiUsage.tokensIn, tout: aiUsage.tokensOut,
   }).from(aiUsage).innerJoin(units, eq(units.id, aiUsage.unitId)).where(eq(aiUsage.month, month)).orderBy(desc(aiUsage.calls)).all();
   const totals = { calls: 0, fails: 0, tokensIn: 0, tokensOut: 0, units: 0 };
@@ -51,7 +51,7 @@ export async function adminAiUsage(db: Db, month = wibMonth()): Promise<AiUsageS
   for (const r of rows) {
     totals.calls += r.calls; totals.fails += r.fails; totals.tokensIn += r.tin; totals.tokensOut += r.tout;
     byKind[r.kind] += r.calls;
-    const cur = per.get(r.code) ?? { code: r.code, name: r.name, plan: planOf({ plan: r.plan, proUntil: r.proUntil }), calls: 0, fails: 0, tokensIn: 0, tokensOut: 0 };
+    const cur = per.get(r.code) ?? { code: r.code, name: r.name, plan: planOf({ plan: r.plan, plusUntil: r.plusUntil }), calls: 0, fails: 0, tokensIn: 0, tokensOut: 0 };
     cur.calls += r.calls; cur.fails += r.fails; cur.tokensIn += r.tin; cur.tokensOut += r.tout;
     per.set(r.code, cur);
   }

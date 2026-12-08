@@ -127,12 +127,12 @@ export function App() {
     const fm = hash.match(/^\/feedback\/([A-Za-z0-9-]+)$/);
     const rq = hash.match(/^\/requests(?:\/([A-Za-z0-9-]+))?$/);
     const active = rq ? "settings" : hash === "/settings" ? "settings" : fm || hash === "/feedback" ? "feedback" : hash === "/analytics" ? "analytics" : "home";
-    const proActive = card.plan === "pro" && (card.proUntil ?? 0) > Date.now() / 1000;
+    const plusActive = card.plan === "plus" && (card.plusUntil ?? 0) > Date.now() / 1000;
     const top = (
       <>
         <div className="brand">
           <img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="ripiw.id" className="logo-img" /><span className="sl" aria-hidden="true">/</span><span className="nm">{card.alias ?? card.code}</span>
-          <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? "Pro" : "Gratis"}</span>
+          <span className={`badge ${plusActive ? "b-sec" : ""}`}>{plusActive ? "Plus" : "Basic"}</span>
         </div>
         <a href="#/settings" className="iconbtn" aria-label="Pengaturan profil merchant" style={{ position: "relative" }}><Icon n="person" />{reqUnread > 0 && <span className="dot" aria-label={`${reqUnread} balasan baru`}>{reqUnread}</span>}</a>
       </>
@@ -142,8 +142,8 @@ export function App() {
         {active === "home" && <CardHomePage card={card} requestsUnread={reqUnread} />}
         {active === "feedback" && (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
-          : <Inbox ops={cardOps} periodToggle={card.places.length > 1} freeNote={card.plan === "free"} footer={<RequestPromo unread={reqUnread} />} />)}
-        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight pro={card.effectivePlan === "pro"} requestsUnread={reqUnread} />}
+          : <Inbox ops={cardOps} periodToggle={card.places.length > 1} basicNote={card.plan === "basic"} footer={<RequestPromo unread={reqUnread} />} />)}
+        {active === "analytics" && <Analytics loadAnalytics={cardAnalytics} loadStats={cardStats} periodToggle={card.places.length > 1} insight plus={card.effectivePlan === "plus"} requestsUnread={reqUnread} />}
         {rq ? (rq[1] ? <RequestThread key={rq[1]} id={rq[1]} ops={cardRequestOps} backHref="#/requests" /> : <RequestList ops={cardRequestOps} backHref="#/settings" />)
           : active === "settings" && <Settings card={card} onChange={loadSession} onLogout={logout} requestsUnread={reqUnread} />}
       </Shell>

@@ -142,7 +142,7 @@ export const changePinSchema = z.object({ currentPin: pinSchema, newPin: pinSche
 export const notifySchema = z.object({
   severe: z.boolean().optional(), all: z.boolean().optional(), daily: z.boolean().optional(),
 });
-/** severe: hanya keluhan berat (Pro tanpa "semua"); all: setiap masukan baru; daily: laporan harian (Pro). */
+/** severe: hanya keluhan berat (Plus tanpa "semua"); all: setiap masukan baru; daily: laporan harian (Plus). */
 export type NotifyPrefs = { severe: boolean; all: boolean; daily: boolean };
 export const batchSchema = z.object({ count: z.number().int().min(1).max(100) });
 export const paidSchema = z.object({ months: z.number().int().min(1).max(36) });
@@ -224,11 +224,11 @@ export type CardDto = {
   waNumber: string | null;
   hasLogo: boolean;
   logoVersion: number;
-  plan: "free" | "pro";
-  proUntil: number | null;
-  /** Pro berasal dari uji coba gratis (belum pernah dibayar). */
+  plan: "basic" | "plus";
+  plusUntil: number | null;
+  /** Plus berasal dari uji coba gratis (belum pernah dibayar). */
   trial: boolean;
-  /** Paket efektif saat ini (Pro yang sudah kedaluwarsa = free). */
+  /** Paket efektif saat ini (Plus yang sudah kedaluwarsa = basic). */
   effectivePlan: PlanKey;
   /** Pemakaian analisis AI bulan ini dan batasnya. */
   ai: { used: number; limit: number };
@@ -304,35 +304,37 @@ export const feedbackUpdateSchema = z
   .refine((v) => v.status || v.category || v.priority || v.outcome || v.read || v.contacted, { message: "Tidak ada perubahan", path: ["form"] });
 export type FeedbackUpdate = z.infer<typeof feedbackUpdateSchema>;
 
-/** Riwayat masukan paket Free dibatasi 3 hari (sebelumnya 7). */
-export const FREE_FEEDBACK_DAYS = 3;
+/** Riwayat masukan paket Basic dibatasi 7 hari (sempat 3 hari; dikembalikan ke 7 supaya sempat dibaca sekali seminggu). */
+export const BASIC_FEEDBACK_DAYS = 7;
 
-/** Pro gratis untuk kartu yang baru diaktivasi. */
+/** Plus gratis untuk kartu yang baru diaktivasi. */
 export const TRIAL_MONTHS = 1;
-/** Harga acuan (rupiah) untuk teks di aplikasi; penagihan tetap manual lewat admin. */
-export const PRO_PRICE_IDR = 15000;
+/** Harga acuan (rupiah) untuk teks di aplikasi; pembayaran lewat Lynk.id, aktivasi tetap manual oleh admin. */
+export const PLUS_PRICE_IDR = 10000;
+/** Produk perpanjangan Plus di Lynk.id. Pembeli menulis kode kartu di catatan pesanan. */
+export const PLUS_RENEW_URL = "https://lynk.id/ripiw/x1rlzyer4gm9";
 
 /**
  * Batas per paket. Halaman pelanggan (scan, review, form masukan) TIDAK pernah dibatasi:
  * kartu tercetak harus selalu berfungsi dan tidak boleh menahan pelanggan dari Google.
  * aiPerMonth: jumlah analisis masukan oleh AI per bulan kalender WIB (masukan tetap tersimpan walau tanpa analisis).
- * Free tidak memakai AI sama sekali (0), tetapi tetap dikabari lewat Telegram untuk setiap masukan; Pro memakai AI
+ * Basic tidak memakai AI sama sekali (0), tetapi tetap dikabari lewat Telegram untuk setiap masukan; Plus memakai AI
  * untuk memilah, memberi prioritas, dan meringkas.
  */
 export const PLAN_LIMITS = {
-  free: { historyDays: FREE_FEEDBACK_DAYS, aiPerMonth: 0, reports: false, notifyAll: true, rangeDays: null as number | null },
-  pro: { historyDays: null as number | null, aiPerMonth: 300, reports: true, notifyAll: true, rangeDays: null as number | null },
+  basic: { historyDays: BASIC_FEEDBACK_DAYS, aiPerMonth: 0, reports: false, notifyAll: true, rangeDays: null as number | null },
+  plus: { historyDays: null as number | null, aiPerMonth: 300, reports: true, notifyAll: true, rangeDays: null as number | null },
 } as const;
 export type PlanKey = keyof typeof PLAN_LIMITS;
 
 /**
  * Perlu mengabari merchant lewat Telegram untuk masukan baru?
- * - Free (tanpa AI): setiap masukan, tanpa dipilah; cukup salah satu pilihan notifikasi aktif.
- * - Pro: semua masukan bila "semua" aktif; bila hanya "keluhan berat", kirim saat AI menilai prioritas tinggi
+ * - Basic (tanpa AI): setiap masukan, tanpa dipilah; cukup salah satu pilihan notifikasi aktif.
+ * - Plus: semua masukan bila "semua" aktif; bila hanya "keluhan berat", kirim saat AI menilai prioritas tinggi
  *   atau saat masukan belum bisa dianalisis (AI gagal/kuota habis), agar tidak ada keluhan yang lolos.
  */
 export function shouldNotifyFeedback(o: { plan: PlanKey; notifyAll: boolean; notifySevere: boolean; analyzed: boolean; priority: string | null }): boolean {
-  if (o.plan === "free") return o.notifyAll || o.notifySevere;
+  if (o.plan === "basic") return o.notifyAll || o.notifySevere;
   if (o.notifyAll) return true;
   if (!o.notifySevere) return false;
   return !o.analyzed || o.priority === "tinggi";
@@ -345,10 +347,10 @@ export type AiUsageDto = {
   top: { code: string; name: string | null; plan: PlanKey; calls: number; fails: number; tokensIn: number; tokensOut: number }[];
 };
 
-/** Pro hanya bila plan "pro" dan belum lewat masa berlakunya. */
-export const isProActive = (u: { plan: string; proUntil: number | null }, nowSec = Math.floor(Date.now() / 1000)) =>
-  u.plan === "pro" && (u.proUntil ?? 0) >= nowSec;
-export const planOf = (u: { plan: string; proUntil: number | null }, nowSec?: number): PlanKey => (isProActive(u, nowSec) ? "pro" : "free");
+/** Plus hanya bila plan "plus" dan belum lewat masa berlakunya. */
+export const isPlusActive = (u: { plan: string; plusUntil: number | null }, nowSec = Math.floor(Date.now() / 1000)) =>
+  u.plan === "plus" && (u.plusUntil ?? 0) >= nowSec;
+export const planOf = (u: { plan: string; plusUntil: number | null }, nowSec?: number): PlanKey => (isPlusActive(u, nowSec) ? "plus" : "basic");
 
 export type FeedbackDto = {
   id: string;
@@ -409,7 +411,7 @@ export type InsightStatsDto = {
 };
 
 /**
- * Laporan Pro. "daily": statistik satu hari (WIB), plus rangkuman AI bila ada cukup masukan yang belum diolah.
+ * Laporan Plus. "daily": statistik satu hari (WIB), plus rangkuman AI bila ada cukup masukan yang belum diolah.
  * "summary": rangkuman dari ROLLUP_EVERY laporan harian yang berisi rangkuman AI (rentang tanggalnya ikut volume masukan).
  */
 export const REPORT_MIN_FEEDBACK = 5;
@@ -482,24 +484,24 @@ export type FeatureRequestDto = {
 export type FeatureMessageDto = { id: number; from: "merchant" | "admin"; body: string; createdAt: number };
 export type FeatureRequestDetailDto = FeatureRequestDto & { messages: FeatureMessageDto[] };
 
-// ---- Pengingat masa Pro berakhir (Telegram) ----
+// ---- Pengingat masa Plus berakhir (Telegram) ----
 /** Sisa hari saat pengingat dikirim: H-7, H-3, H-1, lalu hari berakhir (0). */
 export const RENEWAL_REMINDER_DAYS = [7, 3, 1, 0] as const;
-/** Pengingat "sudah berakhir" tidak lagi dikirim bila masa Pro habis lebih dari ini. */
+/** Pengingat "sudah berakhir" tidak lagi dikirim bila masa Plus habis lebih dari ini. */
 export const RENEWAL_GRACE_DAYS = 2;
 
 /**
- * Pengingat berikutnya untuk satu kartu, atau null. `sent` = jumlah pengingat yang sudah terkirim pada masa Pro ini (0..4).
+ * Pengingat berikutnya untuk satu kartu, atau null. `sent` = jumlah pengingat yang sudah terkirim pada masa Plus ini (0..4).
  * Bila beberapa tahap terlewat (mis. cron mati), hanya tahap paling mendesak yang dikirim, sekali.
  */
 export function nextRenewalReminder(
-  u: { plan: string; proUntil: number | null }, sent: number, nowSec = Math.floor(Date.now() / 1000),
+  u: { plan: string; plusUntil: number | null }, sent: number, nowSec = Math.floor(Date.now() / 1000),
 ): { stage: number; expired: boolean; daysLeft: number } | null {
-  if (u.plan !== "pro" || !u.proUntil) return null;
-  if (nowSec - u.proUntil > RENEWAL_GRACE_DAYS * 86400) return null;
-  const daysLeft = Math.ceil((u.proUntil - nowSec) / 86400);
+  if (u.plan !== "plus" || !u.plusUntil) return null;
+  if (nowSec - u.plusUntil > RENEWAL_GRACE_DAYS * 86400) return null;
+  const daysLeft = Math.ceil((u.plusUntil - nowSec) / 86400);
   let stage = -1;
   RENEWAL_REMINDER_DAYS.forEach((d, i) => { if (daysLeft <= d) stage = i; });
   if (stage < 0 || stage < sent) return null;
-  return { stage, expired: u.proUntil <= nowSec, daysLeft };
+  return { stage, expired: u.plusUntil <= nowSec, daysLeft };
 }

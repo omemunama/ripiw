@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_OUTCOMES, FEEDBACK_STATUSES, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, PRIORITIES, contactMessage, normalizeWa, whatsappUrl,
+  FEEDBACK_CATEGORIES, FEEDBACK_KINDS, FEEDBACK_OUTCOMES, FEEDBACK_STATUSES, BASIC_FEEDBACK_DAYS, OUTCOME_LABEL, PRIORITIES, contactMessage, normalizeWa, whatsappUrl,
   type FeedbackDetailDto, type FeedbackDto, type FeedbackOutcome, type FeedbackPageDto, type FeedbackStatus, type FeedbackUpdate,
 } from "@ripiw/shared";
 import { ApiError, type FeedbackQuery } from "./api";
@@ -72,8 +72,8 @@ export function FeedbackCard({ f, base, showUnit, onAction }: { f: FeedbackDto; 
   );
 }
 
-export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle, freeNote, initialStatus, footer }: {
-  title?: string; ops: FeedbackOps; showUnit?: boolean; periodToggle?: boolean; freeNote?: boolean; initialStatus?: FeedbackStatus | ""; footer?: ReactNode;
+export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle, basicNote, initialStatus, footer }: {
+  title?: string; ops: FeedbackOps; showUnit?: boolean; periodToggle?: boolean; basicNote?: boolean; initialStatus?: FeedbackStatus | ""; footer?: ReactNode;
 }) {
   const [q, setQ] = useState<FeedbackQuery>(() =>
     (ops.key && lastQuery.get(ops.key)) || { page: 1, period: "current", status: initialStatus ?? "", kind: "", category: "", priority: "" });
@@ -183,7 +183,7 @@ export function Inbox({ title = "Masukan & Keluhan", ops, showUnit, periodToggle
         </nav>
       )}
       {toast && <div className="toast" role="status"><span>{toast.text}</span><button className="ghost" onClick={() => void undo()}>Urungkan</button></div>}
-      {freeNote && <p className="mut sm">Paket Gratis menampilkan masukan {FREE_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
+      {basicNote && <p className="mut sm">Paket Basic menampilkan masukan {BASIC_FEEDBACK_DAYS} hari terakhir. Yang lebih lama tersimpan dan terlihat lagi saat Plus aktif.</p>}
       {footer}
     </>
   );

@@ -1,11 +1,11 @@
-// Laporan Pro per kartu, dibuat oleh cron harian.
+// Laporan Plus per kartu, dibuat oleh cron harian.
 // - "daily": statistik satu hari (WIB). Bila ada >= REPORT_MIN_FEEDBACK masukan yang belum diolah, AI merangkumnya
 //   (maks REPORT_MAX_FEEDBACK per laporan) dan masukan itu ditandai (feedback.report_id) agar tidak diolah dua kali.
 // - "summary": setiap ROLLUP_EVERY laporan harian yang berisi rangkuman AI dirangkum lagi menjadi tren
 //   untuk rentang tanggal laporan-laporan itu.
 import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
-import { REPORT_MIN_FEEDBACK, ROLLUP_EVERY, isProActive, reportBatchSize, type AiReportDto, type ReportAiDto, type ReportStatsDto } from "@ripiw/shared";
+import { REPORT_MIN_FEEDBACK, ROLLUP_EVERY, isPlusActive, reportBatchSize, type AiReportDto, type ReportAiDto, type ReportStatsDto } from "@ripiw/shared";
 import { generateReportContent, generateRollupContent, type ReportContent } from "../ai";
 import type { Bindings, Unit } from "../env";
 import { meterFor } from "./usage";
@@ -110,9 +110,9 @@ async function maybeRollup(env: Bindings, db: Db, unit: Unit): Promise<AiReportD
 
 export type DailyResult = { daily: AiReportDto | null; summary: AiReportDto | null };
 
-/** Satu laporan harian per kartu per hari (aman diulang). Hanya Pro. */
+/** Satu laporan harian per kartu per hari (aman diulang). Hanya Plus. */
 export async function generateDailyReport(env: Bindings, db: Db, unit: Unit, day: string): Promise<DailyResult> {
-  if (!isProActive(unit)) return { daily: null, summary: null };
+  if (!isPlusActive(unit)) return { daily: null, summary: null };
   const existing = await db.select({ id: aiReports.id }).from(aiReports)
     .where(and(eq(aiReports.unitId, unit.id), eq(aiReports.period, "daily"), eq(aiReports.periodStart, day))).get();
   const daily = existing ? null : await createDaily(env, db, unit, day);
@@ -121,14 +121,14 @@ export async function generateDailyReport(env: Bindings, db: Db, unit: Unit, day
 }
 
 /**
- * Kartu Pro aktif yang belum punya laporan harian untuk `day` dan layak dibuatkan: ada aktivitas hari itu,
+ * Kartu Plus aktif yang belum punya laporan harian untuk `day` dan layak dibuatkan: ada aktivitas hari itu,
  * atau ada cukup masukan yang belum diolah. Kartu tanpa keduanya tidak dipilih, jadi tidak menghabiskan jatah putaran cron.
  */
 export async function pendingForCron(db: Db, day: string, limit: number): Promise<Unit[]> {
   const until = dayStart(addDays(day, 1));
   return db.select().from(units)
     .where(and(
-      eq(units.status, "active"), eq(units.active, true), eq(units.plan, "pro"), gte(units.proUntil, Math.floor(Date.now() / 1000)),
+      eq(units.status, "active"), eq(units.active, true), eq(units.plan, "plus"), gte(units.plusUntil, Math.floor(Date.now() / 1000)),
       sql`not exists (select 1 from ${aiReports} where ${aiReports.unitId} = ${units.id} and ${aiReports.period} = 'daily' and ${aiReports.periodStart} = ${day})`,
       sql`(exists (select 1 from ${dailyStats} where ${dailyStats.unitId} = ${units.id} and ${dailyStats.day} = ${day} and (${dailyStats.visits} + ${dailyStats.reviewClicks} + ${dailyStats.feedbacks}) > 0)
         or (select count(*) from ${feedback} where ${feedback.unitId} = ${units.id} and ${feedback.reportId} is null and ${feedback.createdAt} < ${until}) >= ${REPORT_MIN_FEEDBACK})`,

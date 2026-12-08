@@ -44,7 +44,7 @@ export function AdminCards() {
           </div>
           {!c.active && <span className="badge off">Nonaktif</span>}
           {c.lockedUntil && c.lockedUntil > Date.now() / 1000 && <span className="badge off">Terkunci</span>}
-          <span className={c.effectivePlan === "pro" ? "badge pro" : "badge"}>{c.effectivePlan === "pro" ? (c.trial ? "Pro (uji)" : "Pro") : "Free"}</span>
+          <span className={c.effectivePlan === "plus" ? "badge plus" : "badge"}>{c.effectivePlan === "plus" ? (c.trial ? "Plus (uji)" : "Plus") : "Basic"}</span>
         </a>
       ))}
       {data && <p className="mut sm">{data.items.length} dari {data.total} kartu</p>}
@@ -138,7 +138,7 @@ export function AdminCardDetail({ code }: { code: string }) {
   if (error) return <p className="err">{error} <a href="#/admin">Kembali</a></p>;
   if (!info) return <p className="mut">Memuat…</p>;
   const c = info.card;
-  const proActive = c.effectivePlan === "pro";
+  const plusActive = c.effectivePlan === "plus";
 
   async function act(fn: () => Promise<unknown>, ok: string) {
     setMsg(""); setError("");
@@ -154,7 +154,7 @@ export function AdminCardDetail({ code }: { code: string }) {
             <b>{c.name ?? "Belum diaktivasi"}</b>
             <div className="mut">{pageUrl(c.code)}</div>
           </div>
-          <span className={proActive ? "badge pro" : "badge"}>{proActive ? (c.trial ? "Pro (uji coba)" : "Pro") : "Free"}</span>
+          <span className={plusActive ? "badge plus" : "badge"}>{plusActive ? (c.trial ? "Plus (uji coba)" : "Plus") : "Basic"}</span>
         </div>
         <table className="tbl kv">
           <tbody>
@@ -164,7 +164,7 @@ export function AdminCardDetail({ code }: { code: string }) {
             <tr><td>WhatsApp</td><td>{c.waNumber ?? "-"}</td></tr>
             <tr><td>Place ID</td><td style={{ wordBreak: "break-all" }}>{c.placeId ?? "-"}</td></tr>
             <tr><td>Diaktivasi</td><td>{c.activatedAt ? fmtDate(c.activatedAt) : "-"}</td></tr>
-            <tr><td>Pro sampai</td><td>{c.proUntil ? fmtDate(c.proUntil) : "-"}</td></tr>
+            <tr><td>Plus sampai</td><td>{c.plusUntil ? fmtDate(c.plusUntil) : "-"}</td></tr>
             <tr><td>Analisis AI bulan ini</td><td>{c.ai.used} / {c.ai.limit}</td></tr>
             <tr><td>Batch</td><td>{c.batchId ?? "-"}</td></tr>
             <tr><td>Telegram</td><td>{c.tgConnected ? "Terhubung" : "Belum"}</td></tr>
@@ -180,7 +180,7 @@ export function AdminCardDetail({ code }: { code: string }) {
           <select id="mo" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
             <option value={1}>1 bulan</option><option value={3}>3 bulan</option><option value={6}>6 bulan</option><option value={12}>12 bulan</option>
           </select>
-          <button onClick={() => void act(() => api.adminPaid(c.code, months), `Pro diperpanjang ${months} bulan.`)}>Tandai lunas</button>
+          <button onClick={() => void act(() => api.adminPaid(c.code, months), `Plus diperpanjang ${months} bulan.`)}>Tandai lunas</button>
         </div>
         <div className="actions">
           <button className="sec" onClick={() => void act(async () => setNewPin((await api.adminNewPin(c.code)).pin), "PIN baru dibuat.")}>Buat PIN baru</button>
@@ -240,7 +240,7 @@ function AiUsagePanel() {
             {u.top.length > 0 && (
               <table className="tbl"><thead><tr><th>Kartu</th><th>Paket</th><th>Panggilan</th><th>Token</th></tr></thead><tbody>
                 {u.top.map((t) => (
-                  <tr key={t.code}><td><a href={`#/admin/card/${t.code}`}>{t.name ?? t.code}</a></td><td>{t.plan === "pro" ? "Pro" : "Free"}</td><td className="tnum">{nfi.format(t.calls)}{t.fails ? ` (${t.fails} gagal)` : ""}</td><td className="tnum">{nfi.format(t.tokensIn + t.tokensOut)}</td></tr>
+                  <tr key={t.code}><td><a href={`#/admin/card/${t.code}`}>{t.name ?? t.code}</a></td><td>{t.plan === "plus" ? "Plus" : "Basic"}</td><td className="tnum">{nfi.format(t.calls)}{t.fails ? ` (${t.fails} gagal)` : ""}</td><td className="tnum">{nfi.format(t.tokensIn + t.tokensOut)}</td></tr>
                 ))}
               </tbody></table>
             )}

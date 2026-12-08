@@ -8,7 +8,7 @@ Kartu ulasan NFC/QR untuk Google Maps. Seluruh server di Cloudflare (Workers + D
 3. **Merchant tanpa akun**: masuk dasbor dengan **kode + PIN** (Beranda, Masukan, Analitik, ganti tempat, logo, QR). Ganti tempat butuh PIN; riwayat tempat dan datanya disimpan.
 4. **Admin** (login Google, email di `ADMIN_EMAILS`): daftar semua kartu + statistik, buat batch, tandai lunas (6/12 bulan), buat PIN baru, reset aktivasi, nonaktifkan, analitik global.
 
-PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN). Kunci bergulir dua lapis (kegagalan dicatat di `pin_failures` per kartu dan IP yang di-hash): 5 PIN salah dalam 30 menit hanya mengunci **IP itu** pada kartu tersebut, jadi orang yang tahu kode kartu tidak bisa menggembok pemilik yang mengakses dari tempat lain; 20 kegagalan dari semua IP dalam 1 jam mengunci **seluruh kartu** 30 menit (batas terhadap tebakan dari banyak IP). Saat kartu terkunci, merchant dikabari lewat Telegram (paling sering sekali per jam, `units.pin_alert_at`). PIN baru dari admin atau hasil ganti PIN membuka semua kunci; PIN yang benar menghapus catatan gagal IP itu. Catatan lebih dari sehari dihapus cron. Pembayaran Pro manual (admin menandai lunas).
+PIN disimpan sebagai HMAC(`PIN_PEPPER`, kode+PIN). Kunci bergulir dua lapis (kegagalan dicatat di `pin_failures` per kartu dan IP yang di-hash): 5 PIN salah dalam 30 menit hanya mengunci **IP itu** pada kartu tersebut, jadi orang yang tahu kode kartu tidak bisa menggembok pemilik yang mengakses dari tempat lain; 20 kegagalan dari semua IP dalam 1 jam mengunci **seluruh kartu** 30 menit (batas terhadap tebakan dari banyak IP). Saat kartu terkunci, merchant dikabari lewat Telegram (paling sering sekali per jam, `units.pin_alert_at`). PIN baru dari admin atau hasil ganti PIN membuka semua kunci; PIN yang benar menghapus catatan gagal IP itu. Catatan lebih dari sehari dihapus cron. Pembayaran Plus manual (admin menandai lunas).
 
 Sesi dasbor berlaku 30 hari (cookie bertanda tangan, tanpa tabel sesi). Tanda tangannya memuat versi PIN (potongan hash PIN + `units.pin_changed_at`), jadi **mengganti PIN atau membuat PIN baru langsung mencabut semua sesi lama**; perangkat yang mengganti PIN tetap masuk, perangkat lain harus login ulang. Menonaktifkan kartu (`active`) hanya mematikan halaman pelanggan, bukan dasbor merchant.
 
@@ -20,22 +20,24 @@ Merchant: Pengaturan → Ajukan fitur (`#/requests`) untuk menulis kebutuhan dan
 
 Status penanganan: **Baru → Ditangani → Selesai**. "Sudah dibaca" dicatat terpisah (`feedback.read_at`, terisi saat merchant membuka masukan) dan tidak mengubah status. Tombol WhatsApp di detail membuka pesan dengan teks awal sopan (`contactMessage` di `packages/shared`, tanpa isi masukan dan tanpa menyinggung ulasan) dan mencatat "Sudah dihubungi" di riwayat. Hasil penanganan sekali ketuk (`feedback.outcome`: dihubungi, diperbaiki, tidak perlu tindakan, dicatat) menggantikan keharusan menulis catatan; catatan tetap opsional.
 
-Daftar masukan dibagi per halaman (`FEEDBACK_PAGE_SIZE` = 10) dan disaring di server (status, jenis, kategori, prioritas, periode); angka di chip status dihitung dari seluruh data yang cocok dengan filter lain, bukan dari halaman yang sedang tampil. Di Beranda, "Perlu perhatian" adalah antrean saat ini (belum dibaca, ditangani), sedangkan "Ringkasan bisnis" adalah 7 hari terakhir: kunjungan, masukan, dan klik berasal dari statistik harian; sentimen dan penyelesaian dari masukan yang terlihat (di Free hanya 3 hari terakhir, dan labelnya menyebut itu).
+Daftar masukan dibagi per halaman (`FEEDBACK_PAGE_SIZE` = 10) dan disaring di server (status, jenis, kategori, prioritas, periode); angka di chip status dihitung dari seluruh data yang cocok dengan filter lain, bukan dari halaman yang sedang tampil. Di Beranda, "Perlu perhatian" adalah antrean saat ini (belum dibaca, ditangani), sedangkan "Ringkasan bisnis" adalah 7 hari terakhir: kunjungan, masukan, dan klik berasal dari statistik harian; sentimen dan penyelesaian dari masukan yang terlihat (di Basic hanya 7 hari terakhir, dan labelnya menyebut itu).
 
-## Paket Free dan Pro
+## Paket Basic dan Plus
 
-Kartu dijual Rp25.000 (sekali bayar); aktivasi pertama otomatis memberi **Pro gratis 1 bulan** (`units.trial`). Pro Rp15.000/bulan, ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):
+Nama internal sama dengan nama tampilan: `units.plan` bernilai `basic` atau `plus` (kolom `plus_until`); "Pro" dicadangkan untuk tingkat di atas Plus. Migrasi 0010 mengganti nama dengan `ALTER` (bukan bangun ulang tabel): `DROP TABLE units` di D1 memicu `ON DELETE CASCADE` dan menghapus data tabel anak, jadi migrasi yang membangun ulang `units` harus ditulis ulang secara manual.
 
-| | Free | Pro |
+Kartu dijual Rp35.000 (sekali bayar); aktivasi pertama otomatis memberi **Plus gratis 1 bulan** (`units.trial`). Plus Rp10.000/bulan, dibayar lewat Lynk.id (`PLUS_RENEW_URL`, kode kartu di catatan pesanan) lalu ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):
+
+| | Basic | Plus |
 |---|---|---|
-| Riwayat masukan | 3 hari | tanpa batas |
+| Riwayat masukan | 7 hari | tanpa batas |
 | Analisis AI per masukan (jenis, prioritas, ringkasan, saran) | tidak (0) | 300/bulan |
 | Laporan harian + rangkuman AI | tidak | ya |
 | Telegram | setiap masukan baru, apa adanya (tanpa dipilah) | setiap masukan, atau hanya yang diprioritaskan AI; plus laporan |
 
-Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Free tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Pro di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Kolom preferensi di `units`: `notify_all` (setiap masukan), `notify_severe` (Pro: hanya keluhan berat), `notify_daily` (laporan harian Pro); `notify_monthly` tidak dipakai lagi dan belum dihapus.
+Halaman pelanggan (scan, tombol Google, form masukan) tidak pernah dibatasi oleh paket. Basic tidak memakai AI sama sekali; masukan tetap tersimpan dan dikabari lewat Telegram. Masukan Plus di atas kuota AI atau saat AI gagal tetap dikabari dengan catatan belum dianalisis (aturan di `shouldNotifyFeedback`). Kolom preferensi di `units`: `notify_all` (setiap masukan), `notify_severe` (Plus: hanya keluhan berat), `notify_daily` (laporan harian Plus); `notify_monthly` tidak dipakai lagi dan belum dihapus.
 
-Masukan yang masuk saat paket Free langsung ditandai `report_id = 0` dan tidak ikut laporan harian; hanya masukan yang diterima saat Pro yang dihitung (kartu yang kembali ke Pro tidak menerima laporan berisi masukan lama). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
+Masukan yang masuk saat paket Basic langsung ditandai `report_id = 0` dan tidak ikut laporan harian; hanya masukan yang diterima saat Plus yang dihitung (kartu yang kembali ke Plus tidak menerima laporan berisi masukan lama). Pemakaian AI dicatat di tabel `ai_usage` dan tampil di admin, Pengaturan.
 
 ## Struktur
 - `apps/worker` — Hono di Workers: halaman pelanggan (`/{kode}`), aktivasi, API (`/api/card/*`, `/api/admin/*`), penyaji PWA
@@ -66,7 +68,7 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 
 **AI**: analisis masukan dan laporan memakai Workers AI (binding `AI` di `wrangler.jsonc`, tanpa kunci tambahan). Laporan harian dijalankan Cron Trigger (`triggers.crons`, 01:00 UTC = 08:00 WIB, untuk hari kemarin): statistik harian bila ada aktivitas, ditambah rangkuman AI bila ada >= 5 masukan yang belum diolah (maks 30 per laporan; yang sudah diolah ditandai `feedback.report_id`). Setiap 7 laporan ber-AI dirangkum lagi menjadi satu ringkasan tren (`period = summary`). Laporan mingguan/bulanan lama tersimpan tetapi tidak lagi dibuat atau ditampilkan.
 
-**Pengingat masa Pro**: cron yang sama mengirim pengingat Telegram ke kartu Pro (uji coba maupun berbayar) yang tersambung: H-7, H-3, H-1, dan satu pesan saat berakhir (`nextRenewalReminder` di `packages/shared`, `src/renewal.ts`). `units.renewal_stage` mencatat jumlah pengingat yang sudah terkirim dan diulang dari 0 saat admin menandai lunas; tahap yang terlewat dilompati (hanya yang paling mendesak, sekali) dan pesan "berakhir" tidak dikirim bila masa Pro sudah lewat lebih dari 2 hari. Secret opsional `ADMIN_CONTACT` (mis. "WhatsApp 0812-3456-7890") ditulis di pesan sebagai cara memperpanjang.
+**Pengingat masa Plus**: cron yang sama mengirim pengingat Telegram ke kartu Plus (uji coba maupun berbayar) yang tersambung: H-7, H-3, H-1, dan satu pesan saat berakhir (`nextRenewalReminder` di `packages/shared`, `src/renewal.ts`). `units.renewal_stage` mencatat jumlah pengingat yang sudah terkirim dan diulang dari 0 saat admin menandai lunas; tahap yang terlewat dilompati (hanya yang paling mendesak, sekali) dan pesan "berakhir" tidak dikirim bila masa Plus sudah lewat lebih dari 2 hari. Pesan memuat tautan produk perpanjangan di Lynk dan kode kartu; secret opsional `ADMIN_CONTACT` (mis. "WhatsApp 0812-3456-7890") ditambahkan sebagai kontak untuk pertanyaan.
 
 **Telegram diputus hanya bila chat tak terjangkau** (status 403, atau 400 dengan "chat not found"/"user is deactivated"); kesalahan 400 lain, mis. pesan terlalu panjang atau format salah, hanya dicatat di log dan koneksi merchant dipertahankan.
 **`PIN_PEPPER` jangan diganti setelah kartu dicetak** (semua PIN dan sesi kartu jadi tidak valid).
@@ -82,6 +84,6 @@ Rahasia (sekali, jalankan sendiri): `wrangler secret put` untuk `IP_SALT`, `PIN_
 - Akses merchant hanya lewat sesi kartu (cookie bertanda tangan); data admin hanya lewat `requireAdmin`.
 - `DEV_LOGIN` tidak boleh diset di produksi.
 - Semua respons Worker (halaman pelanggan, API, aset dasbor) diberi header keamanan lewat `src/security.ts`: `nosniff`, referrer policy, larangan iframe (`X-Frame-Options` dan CSP `frame-ancestors`), `Permissions-Policy`, dan HSTS di HTTPS. Belum ada CSP penuh karena halaman pelanggan memakai gaya dan skrip inline.
-- Form pelanggan memuat kalimat privasi singkat di bawah kolom nama dan WhatsApp. Tautan "Kebijakan privasi" muncul bila variabel `PRIVACY_URL` (https) diisi di `wrangler.jsonc` (`vars`), mis. `https://ripiw.id/privasi` setelah halamannya ada. Isi kebijakan sebaiknya menyebut: data dikirim ke pengelola toko (termasuk lewat Telegram mereka), pesan pada toko Pro diringkas AI (Cloudflare Workers AI), dan lama penyimpanan.
+- Form pelanggan memuat kalimat privasi singkat di bawah kolom nama dan WhatsApp. Tautan "Kebijakan privasi" muncul bila variabel `PRIVACY_URL` (https) diisi di `wrangler.jsonc` (`vars`), mis. `https://ripiw.id/privasi` setelah halamannya ada. Isi kebijakan sebaiknya menyebut: data dikirim ke pengelola toko (termasuk lewat Telegram mereka), pesan pada toko Plus diringkas AI (Cloudflare Workers AI), dan lama penyimpanan.
 - D1 membatasi 100 parameter per query (batch insert 8 baris per statement).
 - Migrasi `0001` dibuat tangan (dengan cadangan tabel anak) karena `DROP TABLE units` men-cascade; jangan generate ulang tanpa memeriksanya.

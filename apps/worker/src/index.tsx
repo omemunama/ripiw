@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { createDb } from "@ripiw/db";
-import { activationSchema, feedbackInputSchema, isProActive, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
+import { activationSchema, feedbackInputSchema, isPlusActive, normalizeWa, parseSource, slugSchema } from "@ripiw/shared";
 import type { AppEnv, Bindings, Unit } from "./env";
 import { api } from "./api";
 import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionVersion, hashIp, signCardSession } from "./crypto";
@@ -183,7 +183,7 @@ app.post("/:slug/feedback", async (c) => {
     );
   }
 
-  const feedbackId = await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash, src, reportId: isProActive(unit) ? null : 0 });
+  const feedbackId = await insertFeedback(db, { unitId: unit.id, ...parsed.data, ipHash, src, reportId: isPlusActive(unit) ? null : 0 });
   c.executionCtx.waitUntil(recordEvent(db, unit.id, "feedback_open", src));
   // Analisis AI + notifikasi Telegram berjalan di latar; pelanggan tidak menunggu.
   c.executionCtx.waitUntil(processNewFeedback(c.env, db, unit, feedbackId, { message: parsed.data.message, category: parsed.data.category ?? null }));

@@ -37,9 +37,9 @@ export const units = sqliteTable(
     merchantName: text("merchant_name"), // nama pemilik/kontak, opsional
     waNumber: text("wa_number"), // format 62xxx tanpa plus
     logoKey: text("logo_key"), // kunci objek di R2
-    plan: text("plan", { enum: ["free", "pro"] }).notNull().default("free"),
-    proUntil: integer("pro_until"), // epoch detik; diisi admin saat menandai lunas
-    trial: integer("trial", { mode: "boolean" }).notNull().default(false), // Pro dari uji coba (belum dibayar)
+    plan: text("plan", { enum: ["basic", "plus"] }).notNull().default("basic"),
+    plusUntil: integer("plus_until"), // epoch detik; diisi admin saat menandai lunas
+    trial: integer("trial", { mode: "boolean" }).notNull().default(false), // Plus dari uji coba (belum dibayar)
     active: integer("active", { mode: "boolean" }).notNull().default(true), // admin dapat menonaktifkan
     failedAttempts: integer("failed_attempts").notNull().default(0), // tidak dipakai lagi; kegagalan PIN kini dicatat di pin_failures
     lockedUntil: integer("locked_until"), // kunci tingkat kartu (terlalu banyak kegagalan dari banyak IP); kunci per IP dihitung dari pin_failures
@@ -47,11 +47,11 @@ export const units = sqliteTable(
     batchId: text("batch_id"),
     // Notifikasi Telegram: chat_id terisi setelah merchant menekan Start di bot lewat tautan khusus.
     tgChatId: text("tg_chat_id"),
-    notifySevere: integer("notify_severe", { mode: "boolean" }).notNull().default(true), // hanya keluhan berat (Pro tanpa notify_all)
+    notifySevere: integer("notify_severe", { mode: "boolean" }).notNull().default(true), // hanya keluhan berat (Plus tanpa notify_all)
     notifyAll: integer("notify_all", { mode: "boolean" }).notNull().default(false), // semua masukan baru
-    notifyDaily: integer("notify_daily", { mode: "boolean" }).notNull().default(true), // laporan harian (Pro)
+    notifyDaily: integer("notify_daily", { mode: "boolean" }).notNull().default(true), // laporan harian (Plus)
     notifyMonthly: integer("notify_monthly", { mode: "boolean" }).notNull().default(true), // tidak dipakai lagi (laporan bulanan dihentikan); belum dihapus agar tidak ada data hilang
-    // Pengingat masa Pro berakhir yang sudah terkirim: 0 = belum ada, 1..4 = H-7, H-3, H-1, berakhir. Diulang dari 0 saat diperpanjang.
+    // Pengingat masa Plus berakhir yang sudah terkirim: 0 = belum ada, 1..4 = H-7, H-3, H-1, berakhir. Diulang dari 0 saat diperpanjang.
     renewalStage: integer("renewal_stage").notNull().default(0),
     createdAt: integer("created_at").notNull().default(now),
     activatedAt: integer("activated_at"),

@@ -18,15 +18,15 @@ type Props = {
   loadStats: (range: AnalyticsRange, period: Period) => Promise<InsightStatsDto>;
   /** Tampilkan pilihan "tempat saat ini / semua tempat". */
   periodToggle?: boolean;
-  /** Sesi merchant: tampilkan riwayat laporan harian (Pro) dan ajakan mengajukan fitur. */
+  /** Sesi merchant: tampilkan riwayat laporan harian (Plus) dan ajakan mengajukan fitur. */
   insight?: boolean;
-  /** Paket Pro aktif? false = laporan harian tidak ditampilkan. Default true (admin). */
-  pro?: boolean;
+  /** Paket Plus aktif? false = laporan harian tidak ditampilkan. Default true (admin). */
+  plus?: boolean;
   /** Sesi merchant: tampilkan ajakan mengajukan fitur di bawah halaman; angka = balasan yang belum dibaca. */
   requestsUnread?: number;
 };
 
-export function Analytics({ title = "Analitik", loadAnalytics, loadStats, periodToggle, insight, pro = true, requestsUnread }: Props) {
+export function Analytics({ title = "Analitik", loadAnalytics, loadStats, periodToggle, insight, plus = true, requestsUnread }: Props) {
   const [range, setRange] = useState<AnalyticsRange>("7d");
   const [period, setPeriod] = useState<Period>("current");
   const [data, setData] = useState<AnalyticsDto | null>(null);
@@ -104,7 +104,7 @@ export function Analytics({ title = "Analitik", loadAnalytics, loadStats, period
         </section>
       )}
 
-      {stats && pro && (
+      {stats && plus && (
         <>
           <section className="sec">
             <h2>Kepuasan pelanggan</h2>
@@ -160,7 +160,7 @@ export function Analytics({ title = "Analitik", loadAnalytics, loadStats, period
         </>
       )}
 
-      {insight && pro && <InsightSection />}
+      {insight && plus && <InsightSection />}
       {t && <p className="mut sm">Jumlah ulasan dihitung dari klik tombol “Beri Ulasan di Google Maps”, bukan dari data Google.</p>}
       {insight && <RequestPromo unread={requestsUnread} />}
     </>

@@ -4,7 +4,7 @@ import { Google, decodeIdToken, generateCodeVerifier, generateState } from "arct
 import { createDb } from "@ripiw/db";
 import {
   ANALYTICS_RANGES, FEEDBACK_STATUSES, MAX_LOGO_BYTES, batchSchema, cardSettingsSchema,
-  REQUEST_STATUSES, FEEDBACK_PAGE_SIZE, PLAN_LIMITS, isProActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
+  REQUEST_STATUSES, FEEDBACK_PAGE_SIZE, PLAN_LIMITS, isPlusActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
 import type { AppEnv, Bindings } from "./env";
@@ -229,7 +229,7 @@ card.patch("/notify", async (c) => {
   const unit = c.get("card");
   const lim = PLAN_LIMITS[planOf(unit)];
   if ((parsed.data.all && !lim.notifyAll) || (parsed.data.daily && !lim.reports)) {
-    return c.json({ errors: { form: "Fitur ini khusus paket Pro." }, locked: true }, 403);
+    return c.json({ errors: { form: "Fitur ini khusus paket Plus." }, locked: true }, 403);
   }
   await setNotify(db, unit.id, parsed.data);
   return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
@@ -372,9 +372,9 @@ card.get("/home", async (c) => {
   return c.json({ analytics: an, stats, recent });
 });
 
-// Riwayat laporan harian dan rangkuman (khusus Pro). Laporan dibuat otomatis oleh cron harian, tidak ada pembuatan manual.
+// Riwayat laporan harian dan rangkuman (khusus Plus). Laporan dibuat otomatis oleh cron harian, tidak ada pembuatan manual.
 card.get("/reports", async (c) => {
-  if (!isProActive(c.get("card"))) return c.json([]);
+  if (!isPlusActive(c.get("card"))) return c.json([]);
   return c.json(await listReports(dbOf(c), c.get("card").id));
 });
 
@@ -459,7 +459,7 @@ admin.post("/cards/:code/paid", async (c) => {
   const db = dbOf(c);
   const unit = await getUnitBySlug(db, c.req.param("code"));
   if (!unit) return c.json({ error: "not_found" }, 404);
-  return c.json({ proUntil: await markPaid(db, unit, parsed.data.months) });
+  return c.json({ plusUntil: await markPaid(db, unit, parsed.data.months) });
 });
 
 admin.post("/cards/:code/pin", async (c) => {

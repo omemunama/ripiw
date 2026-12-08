@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FREE_FEEDBACK_DAYS, type AnalyticsDto, type FeedbackDto, type InsightStatsDto } from "@ripiw/shared";
+import { BASIC_FEEDBACK_DAYS, type AnalyticsDto, type FeedbackDto, type InsightStatsDto } from "@ripiw/shared";
 import { api, type AdminHomeData, type CardFull, type HomeData } from "./api";
 import { FeedbackCard } from "./Feedback";
 import { pageUrl } from "./lib";
@@ -9,16 +9,16 @@ import { Icon, RequestPromo, fmtDuration, pct } from "./ui";
 const nf = new Intl.NumberFormat("id-ID");
 
 /** Antrean saat ini (bukan jendela waktu): semua masukan yang bisa dilihat paket ini. */
-function Attention({ stats, href, pro, admin }: { stats: InsightStatsDto; href: string; pro: boolean; admin?: boolean }) {
+function Attention({ stats, href, plus, admin }: { stats: InsightStatsDto; href: string; plus: boolean; admin?: boolean }) {
   const hi = stats.highPriorityNew;
   // Admin tidak menandai dibaca; angkanya sama dengan lencana tab Masukan: yang masih berstatus Baru.
   const first = admin ? { label: "Baru", n: stats.byStatus.baru, sub: "Belum ditangani siapa pun" }
-    : { label: "Belum dibaca", n: stats.unread, sub: !pro ? "Buka dan baca satu per satu" : hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak" };
+    : { label: "Belum dibaca", n: stats.unread, sub: !plus ? "Buka dan baca satu per satu" : hi > 0 ? `${hi} butuh respons cepat` : "Belum ada yang mendesak" };
   return (
     <section className="sec" aria-labelledby="attn">
       <div className="sechead">
         <h2 id="attn">Perlu perhatian</h2>
-        {pro && hi > 0 && <span className="badge b-err"><Icon n="alert" size={14} />{hi} Prioritas Tinggi</span>}
+        {plus && hi > 0 && <span className="badge b-err"><Icon n="alert" size={14} />{hi} Prioritas Tinggi</span>}
       </div>
       <div className="card">
         <div className="grid2">
@@ -34,7 +34,7 @@ function Attention({ stats, href, pro, admin }: { stats: InsightStatsDto; href: 
           </a>
         </div>
         <div className="row divider" style={{ justifyContent: "space-between" }}>
-          <span className="mut sm">{pro ? "Keluhan prioritas tinggi muncul paling atas." : "Masukan terbaru muncul paling atas."}</span>
+          <span className="mut sm">{plus ? "Keluhan prioritas tinggi muncul paling atas." : "Masukan terbaru muncul paling atas."}</span>
           <a className="btn" href={href} style={{ background: "var(--primary)", color: "#fff", padding: "8px 12px", flex: "none" }}>Tangani <Icon n="chevron" size={16} /></a>
         </div>
       </div>
@@ -44,10 +44,10 @@ function Attention({ stats, href, pro, admin }: { stats: InsightStatsDto; href: 
 
 /**
  * Ringkasan 7 hari. Kunjungan, klik, dan "Total masukan" dihitung dari statistik harian (semua masukan, termasuk yang
- * tak lagi terlihat di paket Gratis). Sentimen dan penyelesaian dihitung dari masukan yang terlihat; di paket Gratis
- * itu hanya FREE_FEEDBACK_DAYS hari terakhir, dan labelnya menyebut itu.
+ * tak lagi terlihat di paket Basic). Sentimen dan penyelesaian dihitung dari masukan yang terlihat; di paket Basic
+ * itu hanya BASIC_FEEDBACK_DAYS hari terakhir, dan labelnya menyebut itu.
  */
-function Summary({ stats, an, pro }: { stats: InsightStatsDto; an: AnalyticsDto; pro: boolean }) {
+function Summary({ stats, an, plus }: { stats: InsightStatsDto; an: AnalyticsDto; plus: boolean }) {
   const t = an.totals;
   // Masukan bisa lebih banyak dari kunjungan tercatat (mis. kunjungan tak terhitung); jangan tampilkan persentase di atas 100%.
   const overflow = t.visits > 0 && t.feedbacks > t.visits;
@@ -60,7 +60,7 @@ function Summary({ stats, an, pro }: { stats: InsightStatsDto; an: AnalyticsDto;
     <section className="sec" aria-labelledby="sum">
       <div className="sechead"><h2 id="sum">Ringkasan bisnis</h2><span className="mut sm" style={{ fontWeight: 600 }}>7 hari terakhir</span></div>
       <div className="grid2">
-        {pro ? (
+        {plus ? (
           <>
             <div className="stat"><span className="l">Sentimen positif <span className="t-ok"><Icon n="thumb" size={18} /></span></span><span className="n tnum">{pct(stats.positiveShare)}</span><span className="s t-ok">{stats.total - stats.unanalyzed > 0 ? `dari ${stats.total - stats.unanalyzed} masukan dianalisis` : "Belum ada masukan dianalisis"}</span></div>
             {visits}
@@ -72,7 +72,7 @@ function Summary({ stats, an, pro }: { stats: InsightStatsDto; an: AnalyticsDto;
             {visits}
             {feedbacks}
             <div className="stat"><span className="l">Klik ke ulasan Google <span style={{ color: "var(--primary)" }}><Icon n="external" size={18} /></span></span><span className="n tnum">{nf.format(t.reviewClicks)}</span><span className="s">{t.ctr === null ? "Belum ada kunjungan" : `${pct(t.ctr, 1)} dari kunjungan`}</span></div>
-            <div className="stat"><span className="l">Masukan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(doneShare)}</span><span className="s">{doneShare === null ? `Belum ada masukan ${FREE_FEEDBACK_DAYS} hari terakhir` : `${stats.done} dari ${stats.total} masukan ${FREE_FEEDBACK_DAYS} hari terakhir`}</span></div>
+            <div className="stat"><span className="l">Masukan selesai <span className="t-ok"><Icon n="done" size={18} /></span></span><span className="n tnum">{pct(doneShare)}</span><span className="s">{doneShare === null ? `Belum ada masukan ${BASIC_FEEDBACK_DAYS} hari terakhir` : `${stats.done} dari ${stats.total} masukan ${BASIC_FEEDBACK_DAYS} hari terakhir`}</span></div>
           </>
         )}
       </div>
@@ -90,14 +90,14 @@ function Recent({ items, base, showUnit }: { items: FeedbackDto[]; base: string;
   );
 }
 
-/** Pengingat singkat: uji coba Pro segera berakhir, atau Pro sudah berakhir. */
+/** Pengingat singkat: uji coba Plus segera berakhir, atau Plus sudah berakhir. */
 function PlanNotice({ card }: { card: CardFull }) {
   const now = Date.now() / 1000;
-  const left = card.proUntil ? Math.ceil((card.proUntil - now) / 86400) : null;
+  const left = card.plusUntil ? Math.ceil((card.plusUntil - now) / 86400) : null;
   let text = "";
-  if (card.effectivePlan === "pro" && card.trial && left !== null && left <= 7) text = `Bulan gratis Pro berakhir ${left <= 0 ? "hari ini" : `${left} hari lagi`}.`;
-  else if (card.effectivePlan === "free" && card.plan === "pro") text = "Masa Pro sudah berakhir; akun kembali ke paket Gratis.";
-  else if (card.effectivePlan === "pro" && card.ai.limit > 0 && card.ai.used >= card.ai.limit) text = "Ringkasan otomatis bulan ini sudah habis. Masukan tetap masuk seperti biasa.";
+  if (card.effectivePlan === "plus" && card.trial && left !== null && left <= 7) text = `Bulan gratis Plus berakhir ${left <= 0 ? "hari ini" : `${left} hari lagi`}.`;
+  else if (card.effectivePlan === "basic" && card.plan === "plus") text = "Masa Plus sudah berakhir; akun kembali ke paket Basic.";
+  else if (card.effectivePlan === "plus" && card.ai.limit > 0 && card.ai.used >= card.ai.limit) text = "Ringkasan otomatis bulan ini sudah habis. Masukan tetap masuk seperti biasa.";
   if (!text) return null;
   return <div className="callout"><span className="sm">{text}</span><a href="#/settings" className="btn">Lihat paket</a></div>;
 }
@@ -116,8 +116,8 @@ export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; req
       {!d && !error && <p className="mut">Memuat…</p>}
       {d && (
         <>
-          <Attention stats={d.stats} href="#/feedback" pro={card.effectivePlan === "pro"} />
-          <Summary stats={d.stats} an={d.analytics} pro={card.effectivePlan === "pro"} />
+          <Attention stats={d.stats} href="#/feedback" plus={card.effectivePlan === "plus"} />
+          <Summary stats={d.stats} an={d.analytics} plus={card.effectivePlan === "plus"} />
           <Recent items={d.recent} base="#/feedback" />
         </>
       )}
@@ -154,11 +154,11 @@ export function AdminHomePage() {
               <div className="tile"><div className="n tnum">{nf.format(d.summary.total)}</div><div className="l">Total kartu</div></div>
               <div className="tile"><div className="n tnum">{nf.format(d.summary.active)}</div><div className="l">Aktif</div></div>
               <div className="tile"><div className="n tnum">{nf.format(d.summary.unclaimed)}</div><div className="l">Belum diaktivasi</div></div>
-              <div className="tile"><div className="n tnum">{nf.format(d.summary.pro)}</div><div className="l">Pro</div></div>
+              <div className="tile"><div className="n tnum">{nf.format(d.summary.plus)}</div><div className="l">Plus</div></div>
             </div>
           </section>
-          <Attention stats={d.stats} href="#/admin/feedback" pro admin />
-          <Summary stats={d.stats} an={d.analytics} pro />
+          <Attention stats={d.stats} href="#/admin/feedback" plus admin />
+          <Summary stats={d.stats} an={d.analytics} plus />
           <Recent items={d.recent} base="#/admin/feedback" showUnit />
         </>
       )}

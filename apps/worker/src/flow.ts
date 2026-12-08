@@ -10,7 +10,7 @@ import type { Bindings, Unit } from "./env";
 
 export async function processNewFeedback(env: Bindings, db: Db, unit: Unit, id: string, input: { message: string; category: string | null }) {
   try {
-    // Free tidak memakai AI (kuota 0); Pro dibatasi kuota per bulan. Masukan tetap tersimpan dan terlihat walau tidak dianalisis.
+    // Basic tidak memakai AI (kuota 0); Plus dibatasi kuota per bulan. Masukan tetap tersimpan dan terlihat walau tidak dianalisis.
     const plan = planOf(unit);
     const withinQuota = await aiAllowed(db, unit);
     const a = withinQuota ? await analyzeFeedback(env, input, meterFor(db, unit.id, "feedback")) : null;
@@ -20,7 +20,7 @@ export async function processNewFeedback(env: Bindings, db: Db, unit: Unit, id: 
     });
     if (!unit.tgChatId || !send) return;
     const f = await getFeedbackDetail(db, id);
-    if (f) await notifyNewFeedback(env, db, unit, f, { unanalyzed: !a && plan === "pro" });
+    if (f) await notifyNewFeedback(env, db, unit, f, { unanalyzed: !a && plan === "plus" });
   } catch (err) {
     console.error("processNewFeedback gagal", err);
   }

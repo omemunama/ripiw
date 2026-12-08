@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PIN_LENGTH, PLAN_LIMITS, PRO_PRICE_IDR, type CardDto, type NotifyPrefs } from "@ripiw/shared";
+import { PIN_LENGTH, PLAN_LIMITS, PLUS_PRICE_IDR, PLUS_RENEW_URL, type CardDto, type NotifyPrefs } from "@ripiw/shared";
 import { ApiError, api, type CardFull } from "./api";
 import { fmtDate, pageUrl, processLogo, PUBLIC_ORIGIN } from "./lib";
 import { CardPanel } from "./CardPanel";
@@ -21,9 +21,9 @@ function useRunner(onChange: () => Promise<void>) {
 }
 
 export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { card: CardFull; onChange: () => Promise<void>; onLogout: () => void; requestsUnread?: number }) {
-  const proActive = card.effectivePlan === "pro";
-  const expired = !proActive && card.plan === "pro" && !!card.proUntil;
-  const daysLeft = proActive ? Math.max(0, Math.ceil((card.proUntil! - Date.now() / 1000) / 86400)) : 0;
+  const plusActive = card.effectivePlan === "plus";
+  const expired = !plusActive && card.plan === "plus" && !!card.plusUntil;
+  const daysLeft = plusActive ? Math.max(0, Math.ceil((card.plusUntil! - Date.now() / 1000) / 86400)) : 0;
   const quotaOut = card.ai.limit > 0 && card.ai.used >= card.ai.limit;
   const [manage, setManage] = useState(false);
   return (
@@ -36,24 +36,24 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div>
               <div className="row" style={{ gap: 8 }}>
-                <b>Paket {proActive ? "Pro" : "Gratis"}</b>
-                <span className={`badge ${proActive ? "b-sec" : ""}`}>{proActive ? (card.trial ? "Bulan gratis" : "Aktif") : expired ? "Berakhir" : "Gratis"}</span>
+                <b>Paket {plusActive ? "Plus" : "Basic"}</b>
+                <span className={`badge ${plusActive ? "b-sec" : ""}`}>{plusActive ? (card.trial ? "Bulan gratis" : "Aktif") : expired ? "Berakhir" : "Basic"}</span>
               </div>
               <span className="mut sm tnum">
-                {proActive ? `Berlaku hingga ${fmtDate(card.proUntil!)} (${daysLeft} hari lagi)`
-                  : expired ? `Pro berakhir ${fmtDate(card.proUntil!)}` : "Cukup untuk mulai menerima masukan"}
+                {plusActive ? `Berlaku hingga ${fmtDate(card.plusUntil!)} (${daysLeft} hari lagi)`
+                  : expired ? `Plus berakhir ${fmtDate(card.plusUntil!)}` : "Cukup untuk mulai menerima masukan"}
               </span>
             </div>
-            <button className="sec" onClick={() => setManage(!manage)}>{proActive && !card.trial ? "Kelola" : "Upgrade"}</button>
+            <button className="sec" onClick={() => setManage(!manage)}>{plusActive && !card.trial ? "Kelola" : "Upgrade"}</button>
           </div>
           {quotaOut && <p className="hint" style={{ margin: 0 }}>Ringkasan otomatis bulan ini sudah habis. Masukan baru tetap masuk dan dikabari lewat Telegram seperti biasa.</p>}
-          {proActive && card.trial && daysLeft <= 7 && <p className="hint" style={{ margin: 0 }}>Bulan gratis Pro segera berakhir. Setelah itu akun kembali ke paket Gratis. Data tidak dihapus: masukan lama tersimpan dan terlihat lagi saat Pro aktif.</p>}
-          {manage && <p className="hint" style={{ margin: 0 }}><b>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan.</b> Hubungi admin ripiw.id untuk tagihan, lalu kirim bukti transfer. Pro aktif setelah pembayaran dikonfirmasi.</p>}
+          {plusActive && card.trial && daysLeft <= 7 && <p className="hint" style={{ margin: 0 }}>Bulan gratis Plus segera berakhir. Setelah itu akun kembali ke paket Basic. Data tidak dihapus: masukan lama tersimpan dan terlihat lagi saat Plus aktif.</p>}
+          {manage && <p className="hint" style={{ margin: 0 }}><b>Plus Rp{PLUS_PRICE_IDR.toLocaleString("id-ID")} per bulan.</b> Beli perpanjangan di <a href={PLUS_RENEW_URL} target="_blank" rel="noopener noreferrer">Lynk.id</a> dan tulis kode kartu <b>{card.code}</b> di catatan pesanan. Plus aktif setelah admin mengonfirmasi pembayaran.</p>}
           {!card.active && <p className="err" style={{ margin: 0 }}>Kartu ini dinonaktifkan oleh admin.</p>}
         </div>
       </section>
 
-      {!(proActive && !card.trial) && <PlanCompare />}
+      {!(plusActive && !card.trial) && <PlanCompare />}
 
       <Profile card={card} onChange={onChange} />
       <Place card={card} onChange={onChange} />
@@ -64,11 +64,11 @@ export function Settings({ card, onChange, onLogout, requestsUnread = 0 }: { car
   );
 }
 
-const COMPARE: { what: string; free: string; pro: string }[] = [
-  { what: "Terima masukan pelanggan", free: "✓ Semua masuk", pro: "✓ Semua masuk" },
-  { what: "Dikabari lewat Telegram", free: "✓ Setiap masukan baru", pro: "✓ Setiap masukan baru + dipilah & diringkas ✦" },
-  { what: "Laporan harian (Telegram) & riwayat laporan ✦", free: "–", pro: "✓" },
-  { what: "Riwayat masukan", free: `${PLAN_LIMITS.free.historyDays} hari terakhir`, pro: "Tanpa batas" },
+const COMPARE: { what: string; basic: string; plus: string }[] = [
+  { what: "Terima masukan pelanggan", basic: "✓ Semua masuk", plus: "✓ Semua masuk" },
+  { what: "Dikabari lewat Telegram", basic: "✓ Setiap masukan baru", plus: "✓ Setiap masukan baru + dipilah & diringkas ✦" },
+  { what: "Laporan harian (Telegram) & riwayat laporan ✦", basic: "–", plus: "✓" },
+  { what: "Riwayat masukan", basic: `${PLAN_LIMITS.basic.historyDays} hari terakhir`, plus: "Tanpa batas" },
 ];
 
 /** Perbandingan paket: tertutup secara bawaan agar tidak memakan ruang. */
@@ -79,10 +79,10 @@ function PlanCompare() {
         <summary style={{ cursor: "pointer", fontWeight: 700 }}>Bandingkan paket</summary>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
           <table className="tbl cmp">
-            <thead><tr><th></th><th>Gratis</th><th className="pro">Pro ✦</th></tr></thead>
-            <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}</td><td>{r.free}</td><td className="pro">{r.pro}</td></tr>)}</tbody>
+            <thead><tr><th></th><th>Basic</th><th className="plus">Plus ✦</th></tr></thead>
+            <tbody>{COMPARE.map((r) => <tr key={r.what}><td>{r.what}</td><td>{r.basic}</td><td className="plus">{r.plus}</td></tr>)}</tbody>
           </table>
-          <span className="hint" style={{ margin: 0 }}>Pro Rp{PRO_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Pro gratis di bulan pertama.</span>
+          <span className="hint" style={{ margin: 0 }}>Plus Rp{PLUS_PRICE_IDR.toLocaleString("id-ID")} per bulan. Setiap kartu baru mendapat Plus gratis di bulan pertama.</span>
         </div>
       </details>
     </section>
@@ -182,10 +182,10 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
   );
 }
 
-const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; pro?: boolean }[] = [
-  { key: "severe", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", pro: true },
+const TOGGLES: { key: keyof NotifyPrefs; title: string; sub: string; plus?: boolean }[] = [
+  { key: "severe", title: "Keluhan berat saja", sub: "AI menilai tiap masukan; pesan langsung hanya jika ada keluhan yang mendesak", plus: true },
   { key: "all", title: "Semua masukan baru", sub: "Notifikasi setiap ada masukan masuk" },
-  { key: "daily", title: "Laporan harian", sub: "Ringkasan tiap pagi, dikirim ke Telegram bila ada aktivitas", pro: true },
+  { key: "daily", title: "Laporan harian", sub: "Ringkasan tiap pagi, dikirim ke Telegram bila ada aktivitas", plus: true },
 ];
 
 function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => Promise<void> }) {
@@ -233,7 +233,7 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
           </div>
         ) : (
           <>
-            <span className="mut">Terima setiap masukan pelanggan langsung di Telegram. Di Pro, AI memilah dan meringkasnya, dan Anda bisa memilih hanya yang berat.</span>
+            <span className="mut">Terima setiap masukan pelanggan langsung di Telegram. Di Plus, AI memilah dan meringkasnya, dan Anda bisa memilih hanya yang berat.</span>
             <button className="block" onClick={() => void connect()}><Icon n="send" size={18} />{waiting ? "Menunggu Start di Telegram…" : "Hubungkan Telegram"}</button>
           </>
         )}
@@ -241,15 +241,15 @@ function TelegramSection({ card, onChange }: { card: CardFull; onChange: () => P
 
         <div className="divider" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {TOGGLES.map((t) => {
-            const locked = !!t.pro && card.effectivePlan !== "pro";
-            // Free tanpa AI: pilihan "keluhan berat" tidak ada; satu saklar "semua masukan" mewakili keduanya.
-            const free = card.effectivePlan !== "pro";
-            const checked = t.key === "all" && free ? card.notify.all || card.notify.severe : !locked && card.notify[t.key];
-            const patch = (v: boolean) => (t.key === "all" && free ? { all: v, severe: v } : { [t.key]: v });
-            if (t.key === "severe" && free) return null;
+            const locked = !!t.plus && card.effectivePlan !== "plus";
+            // Basic tanpa AI: pilihan "keluhan berat" tidak ada; satu saklar "semua masukan" mewakili keduanya.
+            const basic = card.effectivePlan !== "plus";
+            const checked = t.key === "all" && basic ? card.notify.all || card.notify.severe : !locked && card.notify[t.key];
+            const patch = (v: boolean) => (t.key === "all" && basic ? { all: v, severe: v } : { [t.key]: v });
+            if (t.key === "severe" && basic) return null;
             return (
               <label key={t.key} className="switch" style={locked ? { opacity: 0.6 } : undefined}>
-                <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}{locked && <span className="badge b-sec" style={{ marginLeft: 6 }}>Pro</span>}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
+                <span><span style={{ fontWeight: 600, display: "block" }}>{t.title}{locked && <span className="badge b-sec" style={{ marginLeft: 6 }}>Plus</span>}</span><span className="hint" style={{ margin: 0 }}>{t.sub}</span></span>
                 <input type="checkbox" checked={checked} disabled={busy || locked} onChange={(e) => void run(() => api.setNotify(patch(e.target.checked)), "")} />
               </label>
             );

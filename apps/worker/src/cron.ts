@@ -1,6 +1,6 @@
-// Tugas terjadwal (Cron Trigger): laporan harian Pro, 08:00 WIB untuk hari kemarin, dan pengingat masa Pro berakhir.
+// Tugas terjadwal (Cron Trigger): laporan harian Plus, 08:00 WIB untuk hari kemarin, dan pengingat masa Plus berakhir.
 // Dijalankan tiap 10 menit selama satu jam; tiap putaran memproses sejumlah kecil kartu (batas subrequest
-// paket Free) dan melewati yang laporannya sudah ada, jadi aman diulang.
+// paket Basic) dan melewati yang laporannya sudah ada, jadi aman diulang.
 import { lt } from "drizzle-orm";
 import { createDb, schema } from "@ripiw/db";
 import { generateDailyReport, pendingForCron, reportDay } from "./data/reports";
@@ -34,6 +34,6 @@ export async function runScheduled(_cron: string, env: Bindings) {
   try {
     await sendRenewalReminders(env, db);
   } catch (err) {
-    console.error("pengingat masa Pro gagal", err);
+    console.error("pengingat masa Plus gagal", err);
   }
 }

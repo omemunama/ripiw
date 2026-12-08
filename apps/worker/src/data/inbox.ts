@@ -2,7 +2,7 @@
 import { and, count, desc, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import { schema, type Db } from "@ripiw/db";
 import {
-  FEEDBACK_PAGE_SIZE, FREE_FEEDBACK_DAYS, OUTCOME_LABEL, SENTIMENTS, type FeedbackOutcome, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
+  FEEDBACK_PAGE_SIZE, BASIC_FEEDBACK_DAYS, OUTCOME_LABEL, SENTIMENTS, type FeedbackOutcome, type AnalyticsDto, type AnalyticsRange, type FeedbackDetailDto, type FeedbackDto,
   type FeedbackKind, type FeedbackPageDto, type FeedbackStatus, type FeedbackUpdate, type InsightStatsDto, type Priority, type Sentiment,
 } from "@ripiw/shared";
 
@@ -10,10 +10,10 @@ const { units, feedback, feedbackHistory, dailyStats } = schema;
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-/** Free: hanya FREE_FEEDBACK_DAYS hari terakhir. Pro aktif: tanpa batas. */
+/** Basic: hanya BASIC_FEEDBACK_DAYS hari terakhir. Plus aktif: tanpa batas. */
 const visible = () => {
   const n = nowSec();
-  return or(and(eq(units.plan, "pro"), gte(units.proUntil, n)), gte(feedback.createdAt, n - FREE_FEEDBACK_DAYS * 86400));
+  return or(and(eq(units.plan, "plus"), gte(units.plusUntil, n)), gte(feedback.createdAt, n - BASIC_FEEDBACK_DAYS * 86400));
 };
 
 const COLS = {
