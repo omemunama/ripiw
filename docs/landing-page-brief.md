@@ -39,7 +39,7 @@ Target pembaca: pemilik kafe, restoran, salon, barbershop, klinik, bengkel, toko
 ## 5. Paket dan harga (angka resmi)
 
 - Nama paket: **Basic** (yang didapat dari pembelian kartu) dan **Plus** (langganan). Nama "Pro" sengaja dicadangkan untuk tingkat di atas Plus di masa depan; **jangan menyebut "Pro" di halaman mana pun**, dan jangan menyebut "Gratis" sebagai nama paket (kartu tidak gratis).
-- **Kartu: Rp35.000, sekali bayar.**
+- **Kartu: Rp50.000, sekali bayar.**
 - Aktivasi pertama otomatis memberi **Plus gratis 1 bulan**.
 - **Plus: Rp10.000 per bulan**, dibayar lewat Lynk.id dengan kode kartu di catatan pesanan, lalu admin menandai lunas. Bisa 1, 3, 6, atau 12 bulan.
 - Setelah masa Plus habis, kartu **turun ke Basic**, tidak mati.
@@ -85,7 +85,7 @@ Dasbor memakai token berikut (ambil dari `apps/merchant/src/styles.css`); landin
 4. Cara kerja 4 langkah (bagian 3).
 5. Dua pilihan setara untuk pelanggan (jelaskan jujur bagian 6).
 6. Fitur untuk pemilik: dasbor, Telegram, WhatsApp, AI (Plus).
-7. Harga: kartu Rp35.000, Plus gratis 1 bulan lalu Rp10.000 per bulan, tabel Basic vs Plus.
+7. Harga: kartu Rp50.000, Plus gratis 1 bulan lalu Rp10.000 per bulan, tabel Basic vs Plus.
 8. FAQ: perlu aplikasi? (tidak) / perlu akun? (tidak, kode + PIN) / bagaimana kalau lupa PIN? (hubungi admin, dibuatkan PIN baru) / kartu bisa dipindah ke toko lain? (ya) / kalau Plus habis? (turun ke Basic, kartu tetap berfungsi) / apakah data pelanggan aman? (tautkan ke privasi) / apakah ini melanggar aturan Google? (jelaskan dua pilihan setara, tanpa imbalan).
 9. CTA akhir dan footer: logo, tautan Privasi, kontak, "ripiw.id".
 

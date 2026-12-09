@@ -26,7 +26,7 @@ Daftar masukan dibagi per halaman (`FEEDBACK_PAGE_SIZE` = 10) dan disaring di se
 
 Nama internal sama dengan nama tampilan: `units.plan` bernilai `basic` atau `plus` (kolom `plus_until`); "Pro" dicadangkan untuk tingkat di atas Plus. Migrasi 0010 mengganti nama dengan `ALTER` (bukan bangun ulang tabel): `DROP TABLE units` di D1 memicu `ON DELETE CASCADE` dan menghapus data tabel anak, jadi migrasi yang membangun ulang `units` harus ditulis ulang secara manual.
 
-Kartu dijual Rp35.000 (sekali bayar); aktivasi pertama otomatis memberi **Plus gratis 1 bulan** (`units.trial`). Plus Rp10.000/bulan, dibayar lewat Lynk.id (`PLUS_RENEW_URL`, kode kartu di catatan pesanan) lalu ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):
+Kartu dijual Rp50.000 (sekali bayar); aktivasi pertama otomatis memberi **Plus gratis 1 bulan** (`units.trial`). Plus Rp10.000/bulan, dibayar lewat Lynk.id (`PLUS_RENEW_URL`, kode kartu di catatan pesanan) lalu ditandai lunas oleh admin (1/3/6/12 bulan). Batas ada di `PLAN_LIMITS` (`packages/shared`):
 
 | | Basic | Plus |
 |---|---|---|
