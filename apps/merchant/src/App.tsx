@@ -81,6 +81,7 @@ const CARD_TABS: Tab[] = [
   { id: "home", href: "#/", label: "Beranda", icon: "home" },
   { id: "feedback", href: "#/feedback", label: "Masukan", icon: "inbox" },
   { id: "analytics", href: "#/analytics", label: "Analitik", icon: "chart" },
+  { id: "settings", href: "#/settings", label: "Pengaturan", icon: "cards" },
 ];
 const ADMIN_TABS: Tab[] = [
   { id: "home", href: "#/admin", label: "Beranda", icon: "home" },
@@ -145,7 +146,7 @@ export function App() {
       </>
     );
     return (
-      <Shell top={top} tabs={CARD_TABS} active={active} badge={newCount}>
+      <Shell top={top} tabs={CARD_TABS} active={active} badge={newCount} extraBadge={{ settings: reqUnread }}>
         {active === "home" && <CardHomePage card={card} requestsUnread={reqUnread} />}
         {active === "feedback" && (fm
           ? <FeedbackDetail key={fm[1]} id={fm[1]!} ops={cardOps} backHref="#/feedback" />
