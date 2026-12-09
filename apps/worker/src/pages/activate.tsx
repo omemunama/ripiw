@@ -45,7 +45,7 @@ export const ActivatedPage = ({ unit, dashboardUrl }: { unit: Unit; dashboardUrl
     <Layout title="Kartu aktif">
       <header class="top">
         <h1>Kartu aktif!</h1>
-        <p class="sub">{unit.name} sudah terhubung ke kartu ini. Mulai sekarang, pelanggan yang menempelkan ponsel atau memindai kartu akan melihat halaman ulasan Anda.</p>
+        <p class="sub">Mulai sekarang, pelanggan yang menempelkan ponsel atau memindai kartu akan melihat halaman ulasan Anda.</p>
       </header>
       <a class="btn" href={loginUrl}>Buka dasbor dan lengkapi pengaturan</a>
       <p class="mut-s" style="text-align:center">Di halaman masuk, kode <b>{unit.slug}</b> sudah terisi. Anda cukup mengetik PIN.</p>
@@ -58,7 +58,7 @@ export const ActivatedPage = ({ unit, dashboardUrl }: { unit: Unit; dashboardUrl
       </div>
       <div style={step}>
         <span style={num}>2</span>
-        <div><b>Cek halaman pelanggan.</b><p class="mut-s">Tekan Lihat halaman ulasan untuk memastikan tempat Anda sudah benar.</p></div>
+        <div><b>Cek Beranda.</b><p class="mut-s">Tekan Buka halaman ulasan untuk memastikan tempatnya sudah benar.</p></div>
       </div>
       <div style={step}>
         <span style={num}>3</span>

@@ -112,6 +112,7 @@ export function CardHomePage({ card, requestsUnread = 0 }: { card: CardFull; req
   return (
     <>
       {error && <p className="err">{error}</p>}
+      <a className="btn" style={{ display: "flex", marginBottom: 16 }} href={url} target="_blank" rel="noopener"><Icon n="external" size={18} />Buka halaman ulasan</a>
       <PlanNotice card={card} />
       {!d && !error && <p className="mut">Memuat…</p>}
       {d && (
