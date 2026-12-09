@@ -104,12 +104,12 @@ export function App() {
   }, []);
   useEffect(() => { void loadSession(); }, [loadSession]);
 
-  // Lencana jumlah masukan baru di tab Masukan; diperbarui tiap pindah halaman.
+  // Lencana jumlah masukan belum dibaca di tab Masukan, hanya untuk merchant; diperbarui tiap pindah
+  // halaman. Admin sengaja tanpa lencana: masukan ditangani merchant, jadi angkanya tidak bisa dikosongkan admin.
   const kind = session?.kind;
   useEffect(() => {
     if (kind !== "card" && kind !== "admin") return;
-    const p = kind === "card" ? api.cardStats("all", "all") : api.adminStats("all");
-    p.then((s) => setNewCount(kind === "card" ? s.unread : s.byStatus.baru), () => {});
+    if (kind === "card") api.cardStats("all", "all").then((s) => setNewCount(s.unread), () => {});
     (kind === "card" ? api.cardRequestsUnread() : api.adminRequestsUnread()).then((r) => setReqUnread(r.n), () => {});
   }, [kind, hash]);
 
@@ -162,7 +162,7 @@ export function App() {
     </>
   );
   return (
-    <Shell top={top} tabs={ADMIN_TABS} active={active} badge={newCount} extraBadge={{ settings: reqUnread }}>
+    <Shell top={top} tabs={ADMIN_TABS} active={active} badge={0} extraBadge={{ settings: reqUnread }}>
       {m ? <AdminCardDetail code={m[1]!} />
         : arq ? (arq[1] ? <RequestThread key={arq[1]} id={arq[1]} ops={adminRequestOps} backHref="#/admin/requests" /> : <RequestList ops={adminRequestOps} backHref="#/admin/settings" />)
         : active === "feedback" ? (fm
