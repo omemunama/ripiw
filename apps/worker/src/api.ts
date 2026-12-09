@@ -13,7 +13,7 @@ import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionValid, cardSessionVersion, pa
 import { resolvePlace } from "./maps";
 import { analytics, feedbackStats, getFeedbackDetail, listFeedback, listFeedbackPage, updateFeedback } from "./data/inbox";
 import { addMessage, createRequest, getRequest, listRequests, requestUnit, setRequestStatus, unreadRequests } from "./data/requests";
-import { notifyAdminRequest, notifyMerchantRequest } from "./notify";
+import { notifyAdminPlaceChange, notifyAdminRequest, notifyMerchantRequest } from "./notify";
 import { pinContext } from "./pin";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
 import { listReports } from "./data/reports";
@@ -290,6 +290,7 @@ card.post("/place", async (c) => {
   const place = await resolvePlace(parsed.data.mapsUrl);
   if (!place.ok) return c.json({ errors: { mapsUrl: place.error } }, 400);
   await applyPlace(db, unit, place);
+  c.executionCtx.waitUntil(notifyAdminPlaceChange(c.env, unit, { name: unit.name, placeId: unit.placeId }, { name: place.name ?? null, placeId: place.placeId, reviewUrl: place.reviewUrl }));
   return c.json(await cardDto(db, (await getUnitBySlug(db, unit.slug))!));
 });
 

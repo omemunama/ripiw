@@ -69,7 +69,7 @@ export const api = {
   adminSummary: () => req<{ total: number; unclaimed: number; active: number; plus: number }>("GET", "/admin/summary"),
   adminCards: (q: { status?: string; q?: string; batch?: string; offset?: number }) =>
     req<{ total: number; items: AdminCardDto[] }>("GET", `/admin/cards${qs({ status: q.status, q: q.q, batch: q.batch, offset: q.offset ? String(q.offset) : undefined })}`),
-  adminCard: (code: string) => req<{ card: AdminCardDto; places: { placeName: string | null; startedAt: number; endedAt: number | null }[] }>("GET", `/admin/cards/${code}`),
+  adminCard: (code: string) => req<{ card: AdminCardDto; places: { placeName: string | null; placeId: string | null; reviewUrl: string | null; startedAt: number; endedAt: number | null }[] }>("GET", `/admin/cards/${code}`),
   adminBatch: (count: number) => req<Batch>("POST", "/admin/batches", { count }),
   adminPaid: (code: string, months: number) => req<{ plusUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
   adminNewPin: (code: string) => req<{ pin: string }>("POST", `/admin/cards/${code}/pin`),

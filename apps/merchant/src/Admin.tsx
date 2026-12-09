@@ -202,8 +202,10 @@ export function AdminCardDetail({ code }: { code: string }) {
         <div className="card">
           <h2>Riwayat tempat</h2>
           {info.places.map((p, i) => (
-            <div key={i} className="mut" style={{ padding: "4px 0" }}>
+            <div key={i} className="mut" style={{ padding: "6px 0" }}>
               <b style={{ color: "var(--ink)" }}>{p.placeName}</b> · {fmtDate(p.startedAt)}{p.endedAt ? ` – ${fmtDate(p.endedAt)}` : " – sekarang"}
+              {i === info.places.length - 1 ? " · aktivasi awal" : ""}
+              {p.placeId && <div className="sm" style={{ wordBreak: "break-all" }}>Place ID: <code>{p.placeId}</code>{p.reviewUrl && <> · <a href={p.reviewUrl} target="_blank" rel="noopener">Tautan ulasan</a></>}</div>}
             </div>
           ))}
         </div>

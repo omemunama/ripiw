@@ -62,6 +62,24 @@ export async function notifyAdminRequest(env: Bindings, unit: Unit, title: strin
   ].join("\n"));
 }
 
+/** Ke admin (opsional): merchant mengganti tempat Google Maps kartunya. Memuat tempat lama dan baru supaya perubahan bisa dicek. */
+export async function notifyAdminPlaceChange(
+  env: Bindings, unit: Unit,
+  before: { name: string | null; placeId: string | null },
+  after: { name: string | null; placeId: string | null; reviewUrl: string | null },
+) {
+  if (!env.ADMIN_TELEGRAM_CHAT_ID) return;
+  const base = dashboardBase(env);
+  const lines = [
+    `📍 <b>Merchant mengganti tempat</b> — kartu <code>${e(unit.slug)}</code>`,
+    `Sebelum: <b>${e(before.name ?? "-")}</b>${before.placeId ? ` (<code>${e(before.placeId)}</code>)` : ""}`,
+    `Sesudah: <b>${e(after.name ?? "-")}</b>${after.placeId ? ` (<code>${e(after.placeId)}</code>)` : ""}`,
+  ];
+  if (after.reviewUrl) lines.push(`<a href="${e(after.reviewUrl)}">Tautan ulasan tempat baru</a>`);
+  if (base) lines.push("", `<a href="${base}#/admin/card/${e(unit.slug)}">Lihat riwayat di admin</a>`);
+  await sendTelegram(env, env.ADMIN_TELEGRAM_CHAT_ID, lines.join("\n"));
+}
+
 /** Ke merchant: balasan admin atau perubahan status. */
 export async function notifyMerchantRequest(env: Bindings, db: Db, unit: Unit, requestId: string, title: string, what: { reply?: string; status?: string }) {
   const base = dashboardBase(env);
