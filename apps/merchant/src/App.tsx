@@ -89,6 +89,13 @@ const ADMIN_TABS: Tab[] = [
   { id: "settings", href: "#/admin/settings", label: "Pengaturan", icon: "cards" },
 ];
 
+/** Tujuan setelah masuk: ?lanjut=pengaturan (dari halaman "Kartu aktif") membuka Pengaturan, selain itu Beranda. */
+function afterLogin(): string {
+  const next = new URLSearchParams(location.search).get("lanjut");
+  history.replaceState(null, "", location.pathname); // buang ?kode=&lanjut= dari alamat
+  return next === "pengaturan" ? "/settings" : "/";
+}
+
 export function App() {
   const [session, setSession] = useState<Session | undefined>(undefined);
   const [newCount, setNewCount] = useState(0);
@@ -114,7 +121,7 @@ export function App() {
   }, [kind, hash]);
 
   if (session === undefined) return <div className="wrap mut">Memuat…</div>;
-  if (session.kind === "none") return <Login notAdmin={session.notAdmin} onCard={() => { location.hash = "/"; void loadSession(); }} />;
+  if (session.kind === "none") return <Login notAdmin={session.notAdmin} onCard={() => { location.hash = afterLogin(); void loadSession(); }} />;
 
   const logout = async () => {
     if (session.kind === "card") await api.cardLogout(); else await api.googleLogout();
