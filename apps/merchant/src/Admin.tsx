@@ -186,7 +186,7 @@ export function AdminCardDetail({ code }: { code: string }) {
           <button className="sec" onClick={() => void act(async () => setNewPin((await api.adminNewPin(c.code)).pin), "PIN baru dibuat.")}>Buat PIN baru</button>
           <button className="sec" onClick={() => void act(() => api.adminSetActive(c.code, !c.active), c.active ? "Kartu dinonaktifkan." : "Kartu diaktifkan.")}>{c.active ? "Nonaktifkan" : "Aktifkan"}</button>
           {c.status === "active" && (
-            <button className="danger" onClick={() => { if (confirm("Kembalikan kartu ke belum diaktivasi? Data historis tetap tersimpan.")) void act(() => api.adminReset(c.code), "Kartu direset."); }}>Reset aktivasi</button>
+            <button className="danger" onClick={() => { if (confirm("Reset aktivasi?\n\n• Merchant langsung keluar dan kartu kembali ke halaman aktivasi.\n• Plus uji coba dihapus (kembali Basic); Plus berbayar tetap.\n• Masukan, statistik, riwayat tempat, PIN, nama login, dan Telegram tetap tersimpan.")) void act(() => api.adminReset(c.code), "Kartu direset."); }}>Reset aktivasi</button>
           )}
         </div>
         <label htmlFor="al2">Nama login</label>

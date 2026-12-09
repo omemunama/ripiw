@@ -296,14 +296,19 @@ export async function regeneratePin(db: Db, env: Bindings, unit: Unit) {
   return pin;
 }
 
-/** Kembalikan kartu ke "belum diaktivasi" (data historis tetap tersimpan). */
+/**
+ * Kembalikan kartu ke "belum diaktivasi" (data historis tetap tersimpan).
+ * Plus uji coba dihapus (kartu kembali Basic; uji coba baru dimulai saat diaktivasi lagi).
+ * Plus berbayar tetap melekat ke kartu.
+ */
 export async function resetCard(db: Db, unit: Unit) {
   const now = nowSec();
+  const dropTrial = unit.trial ? { plan: "basic" as const, trial: false, plusUntil: null, renewalStage: 0 } : {};
   await db.batch([
     db.update(cardPlaces).set({ endedAt: now }).where(and(eq(cardPlaces.unitId, unit.id), sql`${cardPlaces.endedAt} is null`)),
     db.update(units).set({
       status: "unclaimed", name: null, placeId: null, googleReviewUrl: null, merchantName: null, waNumber: null,
-      logoKey: null, activatedAt: null, updatedAt: now,
+      logoKey: null, activatedAt: null, ...dropTrial, updatedAt: now,
     }).where(eq(units.id, unit.id)),
   ]);
 }
