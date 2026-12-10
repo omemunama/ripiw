@@ -55,6 +55,9 @@ export const units = sqliteTable(
     renewalStage: integer("renewal_stage").notNull().default(0),
     createdAt: integer("created_at").notNull().default(now),
     activatedAt: integer("activated_at"),
+    // Batas data yang boleh dilihat merchant (epoch detik): diisi saat kartu diserahkan ke toko lain, sehingga masukan,
+    // statistik, laporan, permintaan, dan riwayat tempat sebelum waktu ini tidak tampil di dasbor pemilik baru. Admin tetap melihat semuanya.
+    dataFrom: integer("data_from"),
     updatedAt: integer("updated_at").notNull().default(now),
   },
   (t) => [index("units_status_idx").on(t.status), index("units_batch_idx").on(t.batchId)],

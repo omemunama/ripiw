@@ -9,7 +9,7 @@ import { aiUsedThisMonth } from "./usage";
 import { hashPin, makeHmac, pepper, randomBytes, timingSafeEqual } from "../crypto";
 import type { Bindings, Unit } from "../env";
 
-const { units, events, dailyStats, feedback, cardPlaces, pinFailures } = schema;
+const { units, events, dailyStats, feedback, cardPlaces, pinFailures, featureRequests } = schema;
 export type PublicUnit = Unit;
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -311,6 +311,23 @@ export async function resetCard(db: Db, unit: Unit) {
       logoKey: null, activatedAt: null, ...dropTrial, updatedAt: now,
     }).where(eq(units.id, unit.id)),
   ]);
+}
+
+/**
+ * Serahkan kartu ke toko lain: reset aktivasi + putus Telegram, hapus nama login, PIN baru, dan sembunyikan
+ * semua data lama dari dasbor pemilik baru (`data_from`; admin tetap bisa melihatnya). Plus berbayar dipertahankan
+ * hanya bila `keepPlus`. Mengembalikan PIN baru (hanya tampil sekali).
+ */
+export async function handoverCard(db: Db, env: Bindings, unit: Unit, keepPlus: boolean) {
+  await resetCard(db, unit); // tempat, profil, logo, status; Plus uji coba dihapus
+  const now = nowSec();
+  const dropPlus = keepPlus && !unit.trial ? {} : { plan: "basic" as const, trial: false, plusUntil: null, renewalStage: 0 };
+  await db.update(units).set({
+    alias: null, tgChatId: null, notifySevere: true, notifyAll: false, notifyDaily: true, pinAlertAt: null,
+    dataFrom: now, ...dropPlus, updatedAt: now,
+  }).where(eq(units.id, unit.id));
+  await db.update(featureRequests).set({ unreadMerchant: false }).where(eq(featureRequests.unitId, unit.id)); // balasan lama tidak jadi lencana di dasbor pemilik baru
+  return regeneratePin(db, env, unit);
 }
 
 export async function setActive(db: Db, unitId: string, active: boolean) {

@@ -73,6 +73,7 @@ export const api = {
   adminBatch: (count: number) => req<Batch>("POST", "/admin/batches", { count }),
   adminPaid: (code: string, months: number) => req<{ plusUntil: number }>("POST", `/admin/cards/${code}/paid`, { months }),
   adminNewPin: (code: string) => req<{ pin: string }>("POST", `/admin/cards/${code}/pin`),
+  adminHandover: (code: string, keepPlus: boolean) => req<{ pin: string }>("POST", `/admin/cards/${code}/handover`, { keepPlus }),
   adminReset: (code: string) => req<{ ok: true }>("POST", `/admin/cards/${code}/reset`),
   adminSetAlias: (code: string, alias: string) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { alias }),
   adminSetActive: (code: string, active: boolean) => req<{ ok: true }>("PATCH", `/admin/cards/${code}`, { active }),

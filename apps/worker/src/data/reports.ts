@@ -37,8 +37,8 @@ const toDto = (r: typeof aiReports.$inferSelect): AiReportDto => {
 const SHOWN = inArray(aiReports.period, ["daily", "summary"]);
 
 /** Riwayat laporan (harian dan rangkuman), terbaru dulu. Laporan mingguan/bulanan lama tidak ditampilkan. */
-export async function listReports(db: Db, unitId: string, limit = 30): Promise<AiReportDto[]> {
-  const rows = await db.select().from(aiReports).where(and(eq(aiReports.unitId, unitId), SHOWN))
+export async function listReports(db: Db, unitId: string, limit = 30, since?: number | null): Promise<AiReportDto[]> {
+  const rows = await db.select().from(aiReports).where(and(eq(aiReports.unitId, unitId), SHOWN, since ? gte(aiReports.createdAt, since) : undefined))
     .orderBy(desc(aiReports.periodEnd), sql`(${aiReports.period} = 'summary') desc`, desc(aiReports.id)).limit(limit).all();
   return rows.map(toDto);
 }

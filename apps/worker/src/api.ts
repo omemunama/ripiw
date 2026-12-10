@@ -7,7 +7,7 @@ import {
   REQUEST_STATUSES, FEEDBACK_PAGE_SIZE, PLAN_LIMITS, isPlusActive, requestCreateSchema, requestMessageSchema, requestStatusSchema, planOf, aliasSchema, changePinSchema, changePlaceSchema, detectImageType, feedbackUpdateSchema, loginSchema, normalizeWa, notifySchema, paidSchema,
   type AnalyticsRange, type FeedbackStatus,
 } from "@ripiw/shared";
-import type { AppEnv, Bindings } from "./env";
+import type { AppEnv, Bindings, Unit } from "./env";
 import { createSession, destroySession, getSessionUser, upsertDevUser, upsertGoogleUser } from "./auth";
 import { CARD_COOKIE, CARD_SESSION_SEC, cardSessionValid, cardSessionVersion, parseCardSession, signCardSession } from "./crypto";
 import { resolvePlace } from "./maps";
@@ -18,7 +18,7 @@ import { pinContext } from "./pin";
 import { adminAiUsage, aiUsedThisMonth } from "./data/usage";
 import { listReports } from "./data/reports";
 import {
-  adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, disconnectTelegram, getUnitByLogin, getUnitBySlug,
+  adminSummary, aliasTaken, applyPlace, changePin, createBatch, currentPeriodStart, handoverCard, disconnectTelegram, getUnitByLogin, getUnitBySlug,
   listCardsAdmin, listPlaceHistory, markPaid, regeneratePin, resetCard, setActive, setAlias, setLogoKey, setNotify, toCardDto, cardDto,
   updateSettings, verifyPin,
 } from "./data/units";
@@ -199,7 +199,7 @@ card.use("*", async (c, next) => {
 
 card.get("/", async (c) => {
   const u = c.get("card");
-  return c.json({ ...(await cardDto(dbOf(c), u)), telegramAvailable: telegramReady(c.env), places: (await listPlaceHistory(dbOf(c), u.id)).map((p) => ({
+  return c.json({ ...(await cardDto(dbOf(c), u)), telegramAvailable: telegramReady(c.env), places: (await listPlaceHistory(dbOf(c), u.id)).filter((p) => !hiddenFromMerchant(u, p.startedAt)).map((p) => ({
     placeName: p.placeName, startedAt: p.startedAt, endedAt: p.endedAt,
   })) });
 });
@@ -319,8 +319,16 @@ card.delete("/logo", async (c) => {
 });
 
 /** period=current (default): hanya sejak tempat saat ini; period=all: termasuk tempat sebelumnya. */
-const sinceFor = async (c: Context<AppEnv>) =>
-  c.req.query("period") === "all" ? null : await currentPeriodStart(dbOf(c), c.get("card").id);
+const sinceFor = async (c: Context<AppEnv>) => {
+  const u = c.get("card");
+  const floor = u.dataFrom ?? null; // data sebelum kartu diserahkan ke pemilik ini tidak boleh terlihat
+  if (c.req.query("period") === "all") return floor;
+  const cur = await currentPeriodStart(dbOf(c), u.id);
+  return cur && floor ? Math.max(cur, floor) : cur ?? floor;
+};
+
+/** Masukan/permintaan yang dibuat sebelum kartu diserahkan dianggap tidak ada bagi merchant. */
+const hiddenFromMerchant = (u: Unit, createdAt: number) => !!u.dataFrom && createdAt < u.dataFrom;
 
 const feedbackFilter = (c: Context<AppEnv>) => ({
   status: pickStatus(c.req.query("status")),
@@ -336,12 +344,14 @@ card.get("/feedback", async (c) =>
 
 card.get("/feedback/:id", async (c) => {
   const f = await getFeedbackDetail(dbOf(c), c.req.param("id"), c.get("card").id);
-  return f ? c.json(f) : c.json({ error: "not_found" }, 404);
+  return f && !hiddenFromMerchant(c.get("card"), f.createdAt) ? c.json(f) : c.json({ error: "not_found" }, 404);
 });
 
 card.patch("/feedback/:id", async (c) => {
   const parsed = feedbackUpdateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ errors: zodErrors(parsed.error.issues) }, 400);
+  const cur = await getFeedbackDetail(dbOf(c), c.req.param("id"), c.get("card").id);
+  if (!cur || hiddenFromMerchant(c.get("card"), cur.createdAt)) return c.json({ error: "not_found" }, 404);
   const f = await updateFeedback(dbOf(c), c.req.param("id"), parsed.data, "merchant", c.get("card").id);
   return f ? c.json(f) : c.json({ error: "not_found" }, 404);
 });
@@ -376,7 +386,7 @@ card.get("/home", async (c) => {
 // Riwayat laporan harian dan rangkuman (khusus Plus). Laporan dibuat otomatis oleh cron harian, tidak ada pembuatan manual.
 card.get("/reports", async (c) => {
   if (!isPlusActive(c.get("card"))) return c.json([]);
-  return c.json(await listReports(dbOf(c), c.get("card").id));
+  return c.json(await listReports(dbOf(c), c.get("card").id, 30, c.get("card").dataFrom));
 });
 
 card.get("/analytics", async (c) =>
@@ -386,7 +396,9 @@ card.get("/analytics", async (c) =>
 card.get("/requests", async (c) => {
   const db = dbOf(c);
   const id = c.get("card").id;
-  return c.json({ items: await listRequests(db, "merchant", { unitId: id }), unread: await unreadRequests(db, "merchant", id) });
+  const u = c.get("card");
+  const items = (await listRequests(db, "merchant", { unitId: id })).filter((r) => !hiddenFromMerchant(u, r.createdAt));
+  return c.json({ items, unread: await unreadRequests(db, "merchant", id) });
 });
 
 card.get("/requests/unread", async (c) => c.json({ n: await unreadRequests(dbOf(c), "merchant", c.get("card").id) }));
@@ -402,6 +414,8 @@ card.post("/requests", async (c) => {
 });
 
 card.get("/requests/:id", async (c) => {
+  const peek = await getRequest(dbOf(c), c.req.param("id"), "merchant", c.get("card").id, false);
+  if (!peek || hiddenFromMerchant(c.get("card"), peek.createdAt)) return c.json({ error: "not_found" }, 404);
   const r = await getRequest(dbOf(c), c.req.param("id"), "merchant", c.get("card").id);
   return r ? c.json(r) : c.json({ error: "not_found" }, 404);
 });
@@ -412,6 +426,8 @@ card.post("/requests/:id/messages", async (c) => {
   const db = dbOf(c);
   const unit = c.get("card");
   const id = c.req.param("id");
+  const peek = await getRequest(db, id, "merchant", unit.id, false);
+  if (!peek || hiddenFromMerchant(unit, peek.createdAt)) return c.json({ error: "not_found" }, 404);
   const r = await addMessage(db, id, "merchant", parsed.data.body, unit.id);
   if (!r.ok) return r.error === "not_found" ? c.json({ error: "not_found" }, 404) : c.json({ errors: { form: r.error } }, 429);
   const d = await getRequest(db, id, "merchant", unit.id);
@@ -476,6 +492,15 @@ admin.post("/cards/:code/reset", async (c) => {
   if (!unit) return c.json({ error: "not_found" }, 404);
   await resetCard(db, unit);
   return c.json({ ok: true });
+});
+
+// Serahkan kartu ke toko lain: reset penuh + PIN baru (tampil sekali). Data lama tetap tersimpan, hanya disembunyikan dari pemilik baru.
+admin.post("/cards/:code/handover", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { keepPlus?: unknown } | null;
+  const db = dbOf(c);
+  const unit = await getUnitBySlug(db, c.req.param("code"));
+  if (!unit) return c.json({ error: "not_found" }, 404);
+  return c.json({ pin: await handoverCard(db, c.env, unit, body?.keepPlus === true) });
 });
 
 admin.patch("/cards/:code", async (c) => {

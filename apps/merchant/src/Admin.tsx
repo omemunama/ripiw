@@ -188,6 +188,11 @@ export function AdminCardDetail({ code }: { code: string }) {
           {c.status === "active" && (
             <button className="danger" onClick={() => { if (confirm("Reset aktivasi?\n\n• Merchant langsung keluar dan kartu kembali ke halaman aktivasi.\n• Plus uji coba dihapus (kembali Basic); Plus berbayar tetap.\n• Masukan, statistik, riwayat tempat, PIN, nama login, dan Telegram tetap tersimpan.")) void act(() => api.adminReset(c.code), "Kartu direset."); }}>Reset aktivasi</button>
           )}
+          <button className="danger" onClick={() => {
+            if (!confirm("Serahkan kartu ke toko lain?\n\n• Kartu kembali ke halaman aktivasi; merchant lama langsung keluar.\n• Telegram diputus, nama login dihapus, PIN baru dibuat (tampil sekali).\n• Masukan, statistik, laporan, dan permintaan lama disembunyikan dari pemilik baru. Anda tetap bisa melihatnya sebagai admin.\n• Plus uji coba dihapus.")) return;
+            const keepPlus = c.plan === "plus" && !c.trial && confirm("Plus berbayar dipertahankan untuk pemilik baru?\n\nOK = tetap Plus. Batal = kembali Basic.");
+            void act(async () => setNewPin((await api.adminHandover(c.code, keepPlus)).pin), "Kartu diserahkan. Catat PIN baru di bawah, lalu berikan ke pemilik baru.");
+          }}>Serahkan ke toko lain</button>
         </div>
         <label htmlFor="al2">Nama login</label>
         <div className="row">
