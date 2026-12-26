@@ -317,7 +317,7 @@ export const PLUS_PRICE_IDR = 10000;
 export const PLUS_RENEW_URL = "https://lynk.id/ripiw/x1rlzyer4gm9";
 
 /** WhatsApp admin ripiw.id (format internasional tanpa "+"), sama dengan yang tampil di ripiw.id. */
-export const ADMIN_WA = "6289501890130";
+export const ADMIN_WA = "6285284555235";
 
 /**
  * Batas per paket. Halaman pelanggan (scan, review, form masukan) TIDAK pernah dibatasi:
