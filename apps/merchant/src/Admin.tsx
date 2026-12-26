@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AdminCardDto, AiUsageDto, AnalyticsRange } from "@ripiw/shared";
 import { ApiError, api, type Batch, type TelegramStatus } from "./api";
-import { download, fmtDate, pageUrl, qrSvg } from "./lib";
+import { download, downloadDesign, fmtDate, pageUrl, qrSvg } from "./lib";
 import { Analytics } from "./Analytics";
 import { Inbox, type FeedbackOps } from "./Feedback";
 import { CardPanel } from "./CardPanel";
@@ -77,6 +77,11 @@ export function AdminBatch() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  async function design(code: string) {
+    setError("");
+    try { await downloadDesign(code); } catch { setError(`Gagal membuat desain untuk ${code}.`); }
+  }
+
   async function generate() {
     setBusy(true); setError("");
     try { setBatch(await api.adminBatch(count)); }
@@ -103,8 +108,14 @@ export function AdminBatch() {
             <button className="sec" onClick={() => void printSheet(batch)}>Cetak lembar QR</button>
           </div>
           <table className="tbl">
-            <thead><tr><th>Kode</th><th>PIN</th></tr></thead>
-            <tbody>{batch.cards.map((c) => <tr key={c.code}><td>{c.code}</td><td>{c.pin}</td></tr>)}</tbody>
+            <thead><tr><th>Kode</th><th>PIN</th><th>Desain QR</th></tr></thead>
+            <tbody>{batch.cards.map((c) => (
+              <tr key={c.code}>
+                <td>{c.code}</td>
+                <td>{c.pin}</td>
+                <td><button className="sec" onClick={() => void design(c.code)}>Unduh desain</button></td>
+              </tr>
+            ))}</tbody>
           </table>
         </div>
       )}

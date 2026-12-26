@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { nfcUrl, qrUrl } from "@ripiw/shared";
-import { download, nfcSupported, PUBLIC_ORIGIN, qrPng, qrSvg, writeNfc } from "./lib";
+import { download, downloadDesign, nfcSupported, PUBLIC_ORIGIN, qrPng, qrSvg, writeNfc } from "./lib";
 
 export function CardPanel({ slug }: { slug: string }) {
   const nfc = nfcUrl(PUBLIC_ORIGIN, slug);
   const qr = qrUrl(PUBLIC_ORIGIN, slug);
   const [png, setPng] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [designError, setDesignError] = useState(false);
 
   useEffect(() => { qrPng(qr).then(setPng); }, [qr]);
 
@@ -29,6 +31,12 @@ export function CardPanel({ slug }: { slug: string }) {
     URL.revokeObjectURL(url);
   }
 
+  async function dlDesign() {
+    setMsg(null);
+    setDesignError(false);
+    try { await downloadDesign(slug); } catch { setDesignError(true); }
+  }
+
   return (
     <>
       <div className="card">
@@ -36,9 +44,12 @@ export function CardPanel({ slug }: { slug: string }) {
         {png && <img className="qr" src={png} alt={`QR ${slug}`} />}
         <div className="url">{qr}</div>
         <div className="actions">
+          <button onClick={() => void dlDesign()}>Unduh desain</button>
           <button className="sec" onClick={() => download(png, `qr-${slug}.png`)} disabled={!png}>Unduh PNG</button>
           <button className="sec" onClick={dlSvg}>Unduh SVG</button>
         </div>
+        {designError && <p className="err">Gagal membuat desain. Coba muat ulang halaman.</p>}
+        <p className="mut"><b>Unduh desain</b>: gambar siap cetak berisi QR ini. PNG dan SVG: hanya QR-nya.</p>
         <p className="mut">Cetak berdampingan dengan ikon NFC. Stiker NFC langsung di permukaan logam bisa tidak terbaca.</p>
       </div>
 

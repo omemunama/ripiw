@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./design";
+
 /** Slug maks 32 karakter agar URL NFC (`https://r.ripiw.id/{slug}?src=nfc`) muat di NTAG213. */
 export const SLUG_REGEX = /^[a-z0-9-]+$/;
 export const SLUG_MAX_LENGTH = 32;
@@ -313,6 +315,9 @@ export const TRIAL_MONTHS = 1;
 export const PLUS_PRICE_IDR = 10000;
 /** Produk perpanjangan Plus di Lynk.id. Pembeli menulis kode kartu di catatan pesanan. */
 export const PLUS_RENEW_URL = "https://lynk.id/ripiw/x1rlzyer4gm9";
+
+/** WhatsApp admin ripiw.id (format internasional tanpa "+"), sama dengan yang tampil di ripiw.id. */
+export const ADMIN_WA = "6289501890130";
 
 /**
  * Batas per paket. Halaman pelanggan (scan, review, form masukan) TIDAK pernah dibatasi:

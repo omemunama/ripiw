@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PIN_LENGTH, PLAN_LIMITS, PLUS_PRICE_IDR, PLUS_RENEW_URL, type CardDto, type NotifyPrefs } from "@ripiw/shared";
 import { ApiError, api, type CardFull } from "./api";
 import { fmtDate, pageUrl, processLogo, PUBLIC_ORIGIN } from "./lib";
-import { CardPanel } from "./CardPanel";
+import { DesignPanel } from "./DesignPanel";
 import { Icon, RequestPromo } from "./ui";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -144,7 +144,7 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
   const url = pageUrl(card.code);
   return (
     <section className="sec">
-      <h2>Halaman pelanggan &amp; QR/NFC</h2>
+      <h2>Halaman pelanggan &amp; desain QR</h2>
       <div className="card">
         <div className="row url" style={{ justifyContent: "space-between" }}>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{url}</span>
@@ -166,10 +166,10 @@ function Place({ card, onChange }: { card: CardFull; onChange: () => Promise<voi
           {msg && <p className="ok" style={{ margin: 0 }}>{msg}</p>}
           {place.mapsUrl && <button type="submit" className="block" disabled={busy}>Ganti tempat</button>}
         </form>
-        <button className="sec block" onClick={() => setShowQr(!showQr)}><Icon n="qr" size={18} />Lihat Kode QR &amp; Halaman Ulasan</button>
+        <button className="sec block" onClick={() => setShowQr(!showQr)}><Icon n="qr" size={18} />{showQr ? "Sembunyikan desain QR" : "Lihat desain QR"}</button>
         <a className="btn" href={url} target="_blank" rel="noopener"><Icon n="external" size={18} />Buka halaman ulasan</a>
       </div>
-      {showQr && <CardPanel slug={card.code} />}
+      {showQr && <DesignPanel code={card.code} />}
       {card.places.length > 1 && (
         <div className="card stack">
           <h3>Riwayat tempat</h3>

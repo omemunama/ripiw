@@ -1,4 +1,6 @@
 import QRCode from "qrcode";
+import { qrModuleRects } from "@ripiw/shared";
+import templateDesain from "./assets/desain-qr.png";
 
 /**
  * Origin publik halaman pelanggan (yang ditulis ke kartu NFC dan QR).
@@ -39,6 +41,36 @@ export function download(href: string, filename: string) {
   a.href = href;
   a.download = filename;
   a.click();
+}
+
+// ---- Desain QR siap cetak ----
+/** Kotak QR (piksel) di dalam assets/desain-qr.png (1191 x 1679, perbandingan kertas seri A). */
+const KOTAK_QR = { x: 325, y: 630, size: 564 };
+
+/** Tempel QR kartu ke template desain (PNG). */
+export async function composeDesign(code: string): Promise<Blob> {
+  const img = new Image();
+  img.src = templateDesain;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, 0, 0);
+
+  const { modules } = QRCode.create(pageUrl(code, "qr"), { errorCorrectionLevel: "M" });
+  ctx.fillStyle = "#000";
+  for (const r of qrModuleRects(modules.size, (x, y) => !!modules.get(y, x), KOTAK_QR)) ctx.fillRect(r.x, r.y, r.w, r.h);
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Gagal membuat desain");
+  return blob;
+}
+
+export async function downloadDesign(code: string) {
+  const url = URL.createObjectURL(await composeDesign(code));
+  download(url, `desain-qr-${code}.png`);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 // ---- Web NFC (Chrome Android) ----
